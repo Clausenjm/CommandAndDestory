@@ -1,8 +1,8 @@
 import { Display, GameObjects, Scene, TintModes } from 'phaser';
-import { FACTIONS, GRID_COLS, GRID_ROWS } from '../data';
+import { BUILDINGS, FACTIONS, GRID_COLS, GRID_ROWS, RES_INFO } from '../data';
 import { store } from '../store';
 import { drawBuilding, drawCrystals } from '../draw';
-import { BASE_BG, artFor, dirIndex, fitSprite, makeSprite, setFacing } from '../sprites';
+import { BASE_BG, artFor, artVersion, dirIndex, factionArt, fitSprite, makeSprite, setFacing } from '../sprites';
 
 /** Harvester loop: drive a quarter of the way round the pile, then stop and work it. */
 /** Outline: 8 silhouette copies of a sprite pushed out this many px in each direction. */
@@ -104,7 +104,7 @@ export class BaseScene extends Scene {
         const seen = new Set<string>();
         for (let r = 0; r < GRID_ROWS; r++) for (let c = 0; c < GRID_COLS; c++) {
             const t = s.grid[r][c];
-            if (t.b?.kind !== 'extractor') continue;
+            if (!t.b || !BUILDINGS[t.b.kind]?.onField) continue;
             const id = `${r},${c}`;
             seen.add(id);
             let h = this.harvesters.get(id);
@@ -169,6 +169,7 @@ export class BaseScene extends Scene {
         this.oy = Math.floor(HUD.top + 15 + (availH - this.ts * GRID_ROWS) / 2);
         const { ts, ox, oy, g } = this;
         const accent = FACTIONS[s.faction].hex;
+        const artSet = FACTIONS[s.faction].artSet;
         const ui = store.ui;
 
         g.clear();
@@ -206,14 +207,14 @@ export class BaseScene extends Scene {
         for (let r = 0; r < GRID_ROWS; r++) for (let c = 0; c < GRID_COLS; c++) {
             const t = s.grid[r][c];
             const x = ox + c * ts, y = oy + r * ts;
-            if (t.field && !this.syncSprite(`f${r},${c}`, `field-${t.field}`, x + ts / 2, y + ts / 2, ts, 1)) drawCrystals(g, x + ts / 2, y + ts / 2, ts, t.field === 'verdite' ? 0x5ee06a : 0x5fa8ff, r * 31 + c * 7 + 1);
+            if (t.field && !this.syncSprite(`f${r},${c}`, `field-${t.field}`, x + ts / 2, y + ts / 2, ts, 1)) drawCrystals(g, x + ts / 2, y + ts / 2, ts, RES_INFO[t.field].hex, r * 31 + c * 7 + 1);
             if (ui.buildKind) {
                 const ok = !store.buildBlockReason(ui.buildKind, r, c);
                 if (ok) { g.fillStyle(0x5ee06a, 0.18); g.fillRect(x + 2, y + 2, ts - 4, ts - 4); }
             }
             // an Extractor on a field shows only the crystals and its harvester droid
-            if (t.b && !(t.b.kind === 'extractor' && t.field)) {
-                if (!this.syncSprite(`b${r},${c}`, `building-${t.b.kind}`, x + ts / 2, y + ts / 2, ts, 2)) {
+            if (t.b && !(BUILDINGS[t.b.kind]?.onField && t.field)) {
+                if (!this.syncSprite(`b${r},${c}`, factionArt(`building-${t.b.kind}`, artSet), x + ts / 2, y + ts / 2, ts, 2)) {
                     drawBuilding(g, t.b.kind, x, y, ts, accent);
                 } else {
                     g.fillStyle(accent, 0.8); g.fillRect(x + ts * 0.2, y + ts - 4, ts * 0.6, 3); // faction stripe
@@ -233,7 +234,7 @@ export class BaseScene extends Scene {
                 g.lineStyle(2, ui.buildKind ? (bad ? 0xff5050 : 0x5ee06a) : 0xffffff, ui.buildKind ? 0.9 : 0.35);
                 g.strokeRect(x + 1, y + 1, ts - 2, ts - 2);
             }
-            if (ui.buildKind && !bad && !this.syncSprite('ghost', `building-${ui.buildKind}`, x + ts / 2, y + ts / 2, ts, 3, 0.6)) {
+            if (ui.buildKind && !bad && !this.syncSprite('ghost', factionArt(`building-${ui.buildKind}`, artSet), x + ts / 2, y + ts / 2, ts, 3, 0.6)) {
                 drawBuilding(g, ui.buildKind, x, y, ts, accent);
             }
         }
@@ -251,9 +252,10 @@ export class BaseScene extends Scene {
     private syncSprite(id: string, key: string, x: number, y: number, size: number, depth: number, alpha = 1) {
         if (!artFor(key)) return false;
         let sp = this.sprites.get(id);
-        if (sp && sp.getData('art') !== key) { sp.destroy(); sp = undefined; }
+        if (sp && (sp.getData('art') !== key || sp.getData('artv') !== artVersion)) { sp.destroy(); sp = undefined; }
         if (!sp) {
             sp = makeSprite(this, key, x, y, size)!;
+            sp.setData('artv', artVersion);
             this.sprites.set(id, sp);
         }
         fitSprite(sp, size);
@@ -266,7 +268,7 @@ export class BaseScene extends Scene {
     private spriteAt(r: number, c: number) {
         const t = store.state?.grid[r]?.[c];
         if (!t) return null;
-        if (t.b && !(t.b.kind === 'extractor' && t.field)) return this.sprites.get(`b${r},${c}`) ?? null;
+        if (t.b && !(BUILDINGS[t.b.kind]?.onField && t.field)) return this.sprites.get(`b${r},${c}`) ?? null;
         if (t.field) return this.sprites.get(`f${r},${c}`) ?? null;
         return null;
     }

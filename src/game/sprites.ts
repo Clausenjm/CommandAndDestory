@@ -1,6 +1,12 @@
 // Optional sprite art. Anything listed in public/assets/sprites/manifest.json is drawn as an
 // (animated) sprite; anything missing falls back to the procedural shapes in draw.ts.
-import { GameObjects, Scene } from 'phaser';
+import { Animations, Game, GameObjects, Scene, Textures } from 'phaser';
+
+/** Scene or Game: both give the global texture and animation managers. */
+type Managers = { textures: Textures.TextureManager; anims: Animations.AnimationManager };
+import { SpriteSheet, unitArtKey, unitIds, unitStats } from './units';
+import { ART_SETS, BUILDINGS, buildingIds } from './buildings';
+import { FIELD_TYPES, RES_INFO } from './data';
 
 export interface SheetDef {
     key: string;
@@ -53,26 +59,118 @@ export function registerArt(scene: Scene, manifest: Manifest) {
             console.warn(`[sprites] "${key}" uses missing sheet "${def.sheet}" – using shapes instead`);
             continue;
         }
-        art[key] = def;
-        for (const [name, a] of Object.entries(def.anims ?? {})) {
-            const animKey = `${key}:${name}`;
-            if (scene.anims.exists(animKey)) scene.anims.remove(animKey);
-            const frames = a.frames
-                ? a.frames.map(f => ({ key: def.sheet, frame: f }))
-                : scene.anims.generateFrameNames(def.sheet, {
-                    prefix: a.prefix ?? '', suffix: a.suffix ?? '', start: a.start ?? 0, end: a.end ?? 0, zeroPad: a.zeroPad ?? 0,
-                });
-            scene.anims.create({
-                key: animKey, frames, frameRate: a.frameRate ?? 10,
-                repeat: a.repeat ?? (name === 'attack' || name === 'death' ? 0 : -1),
-            });
-        }
+        addArt(scene, key, def);
     }
+    registerContentSprites(scene);
     const n = Object.keys(art).length;
     if (n) console.info(`[sprites] ${n} sprite(s) active: ${Object.keys(art).join(', ')}`);
 }
 
+function addArt(scene: Managers, key: string, def: ArtDef) {
+    art[key] = def;
+    for (const [name, a] of Object.entries(def.anims ?? {})) {
+        const animKey = `${key}:${name}`;
+        if (scene.anims.exists(animKey)) scene.anims.remove(animKey);
+        const frames = a.frames
+            ? a.frames.map(f => ({ key: def.sheet, frame: f }))
+            : scene.anims.generateFrameNames(def.sheet, {
+                prefix: a.prefix ?? '', suffix: a.suffix ?? '', start: a.start ?? 0, end: a.end ?? 0, zeroPad: a.zeroPad ?? 0,
+            });
+        scene.anims.create({
+            key: animKey, frames, frameRate: a.frameRate ?? 10,
+            repeat: a.repeat ?? (name === 'attack' || name === 'death' ? 0 : -1),
+        });
+    }
+}
+
+// ---------------------------------------------------------------- sheets from the data files (units.json, buildings.json)
+function hash(str: string) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
+    return (h >>> 0).toString(36);
+}
+const sheetTexture = (sp: SpriteSheet) => `usheet-${hash(sp.image)}`;
+let frameVersion = 0;
+/** Bumps whenever content art is rebuilt, so scenes know to recreate their sprites. */
+export let artVersion = 0;
+
+/** Every sprite sheet named in the data files, with the art key it is registered under. */
+function contentSheets(): { key: string; sheet: SpriteSheet }[] {
+    const out: { key: string; sheet: SpriteSheet }[] = [];
+    for (const id of unitIds()) {
+        const sp = unitStats(id).sprite;
+        if (sp?.image) out.push({ key: unitArtKey(id), sheet: sp });
+    }
+    for (const f of FIELD_TYPES) {
+        const sp = RES_INFO[f].fieldSprite;
+        if (sp?.image) out.push({ key: `field-${f}`, sheet: sp });
+    }
+    for (const id of buildingIds()) {
+        for (const set of ART_SETS) {
+            const sp = BUILDINGS[id].art[set]?.sprite;
+            if (sp?.image) out.push({ key: set === 'default' ? `building-${id}` : `building-${id}@${set}`, sheet: sp });
+        }
+    }
+    return out;
+}
+
+/** Queue every sheet image that is not loaded yet (Boot scene). */
+export function queueContentSprites(scene: Scene) {
+    const path = scene.load.path;
+    scene.load.setPath('');
+    const seen = new Set<string>();
+    for (const { sheet } of contentSheets()) {
+        const key = sheetTexture(sheet);
+        if (scene.textures.exists(key) || seen.has(key)) continue;
+        seen.add(key);
+        scene.load.image(key, sheet.image);
+    }
+    scene.load.setPath(path);
+}
+
+/** Cut each sheet into its frames and create its animations. */
+export function registerContentSprites(scene: Managers) {
+    for (const k of Object.keys(art)) if (k.startsWith('unit:') || k.startsWith('building-') || k.startsWith('field-')) delete art[k];
+    for (const { key, sheet: sp } of contentSheets()) {
+        const texKey = sheetTexture(sp);
+        if (!scene.textures.exists(texKey)) continue;
+        const tex = scene.textures.get(texKey);
+        const base = { sheet: texKey, scale: sp.scale ?? 1, offsetY: sp.offsetY ?? 0 };
+        if (!sp.frames?.length) { addArt(scene, key, base); continue; } // whole image
+        // new frame names on every reload: sprites on screen may still be showing the old frames
+        const v = ++frameVersion;
+        sp.frames.forEach(([x, y, w, h], i) => { tex.add(`${key}#${v}#${i}`, 0, x, y, w, h); });
+        const name = (i: number) => `${key}#${v}#${Math.max(0, Math.min(sp.frames.length - 1, i))}`;
+        const anims: Record<string, AnimDef> = {};
+        for (const [a, def] of Object.entries(sp.anims ?? {})) {
+            if (!def?.frames?.length) continue;
+            anims[a] = { frames: def.frames.map(name), frameRate: def.frameRate || 8, repeat: def.loop ? -1 : 0 };
+        }
+        const first = sp.anims?.idle?.frames?.[0] ?? 0;
+        addArt(scene, key, { ...base, frame: name(first), anims });
+    }
+    artVersion++;
+}
+
+/** After the Dev page changes units or buildings: load any new sheets, then rebuild the art. */
+export async function reloadContentSprites(game: Game) {
+    for (const { sheet } of contentSheets()) {
+        const key = sheetTexture(sheet);
+        if (game.textures.exists(key)) continue;
+        try {
+            const img = await new Promise<HTMLImageElement>((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = sheet.image; });
+            if (!game.textures.exists(key)) game.textures.addImage(key, img);
+        } catch { console.warn(`[sprites] could not load ${sheet.image}`); }
+    }
+    registerContentSprites(game);
+}
+
 export function artFor(key: string): ArtDef | null { return art[key] ?? null; }
+
+/** Faction-specific art if the manifest has it ("building-hub@paragon"), else the shared key. */
+export function factionArt(key: string, artSet?: string) {
+    return artSet && art[`${key}@${artSet}`] ? `${key}@${artSet}` : key;
+}
 export function hasAnim(key: string, name: string) { return !!art[key]?.anims?.[name]; }
 
 /** Create a sprite for `key` centred at (x,y), fitted to a box of `size` px, playing idle. */

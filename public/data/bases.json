@@ -1,0 +1,79 @@
+[
+  {
+    "id": "axiomBase",
+    "name": "New Axiom Base",
+    "minLevel": 1,
+    "maxLevel": 1,
+    "buildings": [
+      {
+        "kind": "command",
+        "col": 4,
+        "row": 2
+      },
+      {
+        "kind": "storage",
+        "col": 3,
+        "row": 3
+      }
+    ],
+    "fields": [
+      {
+        "type": "verdite",
+        "col": 6,
+        "row": 4
+      },
+      {
+        "type": "azurite",
+        "col": 6,
+        "row": 3
+      }
+    ],
+    "squads": [
+      {
+        "kind": "axiomRifleman",
+        "col": 2,
+        "row": 10
+      },
+      {
+        "kind": "axiomRifleman",
+        "col": 5,
+        "row": 10
+      },
+      {
+        "kind": "axiomRifleman",
+        "col": 6,
+        "row": 10
+      },
+      {
+        "kind": "axiomRifleman",
+        "col": 8,
+        "row": 10
+      },
+      {
+        "kind": "axiomRifleman",
+        "col": 3,
+        "row": 10
+      },
+      {
+        "kind": "axiomRifleman",
+        "col": 4,
+        "row": 10
+      },
+      {
+        "kind": "axiomRifleman",
+        "col": 1,
+        "row": 10
+      },
+      {
+        "kind": "axiomRifleman",
+        "col": 0,
+        "row": 10
+      },
+      {
+        "kind": "axiomRifleman",
+        "col": 7,
+        "row": 10
+      }
+    ]
+  }
+]

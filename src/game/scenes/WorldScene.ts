@@ -44,6 +44,7 @@ export class WorldScene extends Scene {
             const st = store.state!;
             let best: number | null = null, bestD = T * 0.8;
             for (const c of st.camps) {
+                if (c.test) continue;
                 const d = Math.hypot(c.x * T + T / 2 - wx, c.y * T + T / 2 - wy);
                 if (d < bestD) { bestD = d; best = c.id; }
             }
@@ -116,6 +117,7 @@ export class WorldScene extends Scene {
         };
 
         for (const c of s.camps) {
+            if (c.test) continue;
             const x = c.x * T + T / 2, y = c.y * T + T / 2;
             const inRange = Math.hypot(c.x - s.home.x, c.y - s.home.y) <= ATTACK_RANGE;
             const tier = c.level >= 9 ? 'fortress' : c.level >= 5 ? 'outpost' : 'camp';

@@ -1,0 +1,357 @@
+{
+  "rifleman": {
+    "name": "Rifleman Squad",
+    "side": "player",
+    "faction": "paragon",
+    "desc": "Five Paragon riflemen. Cheap, steady damage against infantry and buildings.",
+    "squadSize": 5,
+    "health": 120,
+    "armor": 10,
+    "damage": 10,
+    "fireRate": 1,
+    "range": 2.6,
+    "ammo": 90,
+    "moveSpeed": 0.8,
+    "healthEffect": {
+      "damage": 0.6,
+      "moveSpeed": 0.25,
+      "armor": 0.4,
+      "fireRate": 0
+    },
+    "cost": {
+      "azurite": 40,
+      "power": 20
+    },
+    "supply": 1,
+    "building": "barracks",
+    "reqLevel": 1,
+    "campLevel": 1,
+    "portrait": "assets/custom/units-rifleman-portrait.png?v=mx1y9jyz",
+    "sprite": {
+      "image": "assets/sprites/units/paragon/RiflemanParagon.png",
+      "frames": [
+        [0, 0, 128, 128],
+        [128, 0, 128, 128],
+        [256, 0, 128, 128],
+        [384, 0, 128, 128],
+        [512, 0, 128, 128],
+        [640, 0, 128, 128],
+        [0, 128, 128, 128],
+        [128, 128, 128, 128],
+        [256, 128, 128, 128],
+        [384, 128, 128, 128],
+        [512, 128, 128, 128],
+        [640, 128, 128, 128],
+        [0, 256, 128, 128],
+        [128, 256, 128, 128],
+        [256, 256, 128, 128],
+        [384, 256, 128, 128],
+        [512, 256, 128, 128],
+        [640, 256, 128, 128]
+      ],
+      "grid": {
+        "frameWidth": 128,
+        "frameHeight": 128,
+        "offsetX": 0,
+        "offsetY": 0,
+        "gapX": 0,
+        "gapY": 0
+      },
+      "scale": 1,
+      "anims": {
+        "idle": {
+          "frames": [0, 1, 2, 3, 4],
+          "frameRate": 6,
+          "loop": true
+        },
+        "move": {
+          "frames": [6, 7, 8, 9, 10],
+          "frameRate": 10,
+          "loop": true
+        },
+        "death": {
+          "frames": [12, 13, 14, 15, 16, 17],
+          "frameRate": 10,
+          "loop": false
+        }
+      }
+    }
+  },
+  "exampleTemplate": {
+    "name": "This is an example",
+    "side": "player",
+    "faction": "paragon",
+    "desc": "Five Paragon riflemen. Cheap, steady damage against infantry and buildings.",
+    "squadSize": 5,
+    "health": 120,
+    "armor": 10,
+    "damage": 99999,
+    "fireRate": 1,
+    "range": 2.6,
+    "ammo": 90,
+    "moveSpeed": 0.8,
+    "healthEffect": {
+      "damage": 0.6,
+      "moveSpeed": 0.25,
+      "armor": 0.4,
+      "fireRate": 0
+    },
+    "cost": {
+      "azurite": 40,
+      "power": 20
+    },
+    "supply": 1,
+    "building": "barracks",
+    "reqLevel": 1,
+    "campLevel": 1,
+    "portrait": "assets/icons/units/rifleman.png",
+    "sprite": {
+      "image": "assets/sprites/units/paragon/RiflemanParagon.png",
+      "frames": [
+        [0, 0, 128, 128],
+        [128, 0, 128, 128],
+        [256, 0, 128, 128],
+        [384, 0, 128, 128],
+        [512, 0, 128, 128],
+        [640, 0, 128, 128],
+        [0, 128, 128, 128],
+        [128, 128, 128, 128],
+        [256, 128, 128, 128],
+        [384, 128, 128, 128],
+        [512, 128, 128, 128],
+        [640, 128, 128, 128],
+        [0, 256, 128, 128],
+        [128, 256, 128, 128],
+        [256, 256, 128, 128],
+        [384, 256, 128, 128],
+        [512, 256, 128, 128],
+        [640, 256, 128, 128]
+      ],
+      "grid": {
+        "frameWidth": 128,
+        "frameHeight": 128,
+        "offsetX": 0,
+        "offsetY": 0,
+        "gapX": 0,
+        "gapY": 0
+      },
+      "scale": 1,
+      "anims": {
+        "idle": {
+          "frames": [0, 1, 2, 3, 4],
+          "frameRate": 6,
+          "loop": true
+        },
+        "move": {
+          "frames": [6, 7, 8, 9, 10],
+          "frameRate": 10,
+          "loop": true
+        },
+        "death": {
+          "frames": [12, 13, 14, 15, 16, 17],
+          "frameRate": 10,
+          "loop": false
+        }
+      }
+    }
+  },
+  "ascendancyRifleman": {
+    "name": "Ascendancy Rifleman Squad",
+    "side": "player",
+    "faction": "ascendancy",
+    "desc": "Placeholder: uses the Paragon rifleman art until Ascendancy art is added in Dev.",
+    "squadSize": 5,
+    "health": 120,
+    "armor": 10,
+    "damage": 10,
+    "fireRate": 1,
+    "range": 2.6,
+    "ammo": 90,
+    "moveSpeed": 0.8,
+    "healthEffect": {
+      "damage": 0.6,
+      "moveSpeed": 0.25,
+      "armor": 0.4,
+      "fireRate": 0
+    },
+    "cost": {
+      "azurite": 40,
+      "power": 20
+    },
+    "supply": 1,
+    "building": "barracks",
+    "reqLevel": 1,
+    "campLevel": 1,
+    "portrait": "assets/custom/units-rifleman-portrait.png?v=mx1y9jyz",
+    "sprite": {
+      "image": "assets/sprites/units/paragon/RiflemanParagon.png",
+      "frames": [
+        [0, 0, 128, 128],
+        [128, 0, 128, 128],
+        [256, 0, 128, 128],
+        [384, 0, 128, 128],
+        [512, 0, 128, 128],
+        [640, 0, 128, 128],
+        [0, 128, 128, 128],
+        [128, 128, 128, 128],
+        [256, 128, 128, 128],
+        [384, 128, 128, 128],
+        [512, 128, 128, 128],
+        [640, 128, 128, 128],
+        [0, 256, 128, 128],
+        [128, 256, 128, 128],
+        [256, 256, 128, 128],
+        [384, 256, 128, 128],
+        [512, 256, 128, 128],
+        [640, 256, 128, 128]
+      ],
+      "grid": {
+        "frameWidth": 128,
+        "frameHeight": 128,
+        "offsetX": 0,
+        "offsetY": 0,
+        "gapX": 0,
+        "gapY": 0
+      },
+      "scale": 1,
+      "anims": {
+        "idle": {
+          "frames": [0, 1, 2, 3, 4],
+          "frameRate": 6,
+          "loop": true
+        },
+        "move": {
+          "frames": [6, 7, 8, 9, 10],
+          "frameRate": 10,
+          "loop": true
+        },
+        "death": {
+          "frames": [12, 13, 14, 15, 16, 17],
+          "frameRate": 10,
+          "loop": false
+        }
+      }
+    }
+  },
+  "axiomRifleman": {
+    "name": "Axiom Rifleman Squad",
+    "side": "enemy",
+    "desc": "Autonomous Axiom infantry holding the approach to their base.",
+    "squadSize": 5,
+    "health": 100,
+    "armor": 10,
+    "damage": 8,
+    "fireRate": 0.9,
+    "range": 2.6,
+    "ammo": 60,
+    "moveSpeed": 0.6,
+    "healthEffect": {
+      "damage": 0.6,
+      "moveSpeed": 0.25,
+      "armor": 0.4,
+      "fireRate": 0
+    },
+    "cost": {},
+    "supply": 0,
+    "building": "barracks",
+    "reqLevel": 1,
+    "campLevel": 1,
+    "sprite": {
+      "image": "assets/sprites/units/AXIOM/RiflemanAxiom.png",
+      "frames": [
+        [0, 0, 128, 128],
+        [128, 0, 128, 128],
+        [256, 0, 128, 128],
+        [384, 0, 128, 128],
+        [512, 0, 128, 128],
+        [0, 128, 128, 128],
+        [128, 128, 128, 128],
+        [256, 128, 128, 128],
+        [384, 128, 128, 128],
+        [512, 128, 128, 128],
+        [0, 256, 128, 128],
+        [128, 256, 128, 128],
+        [256, 256, 128, 128],
+        [384, 256, 128, 128],
+        [512, 256, 128, 128]
+      ],
+      "grid": {
+        "frameWidth": 128,
+        "frameHeight": 128,
+        "offsetX": 0,
+        "offsetY": 0,
+        "gapX": 0,
+        "gapY": 0
+      },
+      "scale": 1,
+      "anims": {
+        "idle": {
+          "frames": [0, 1, 2, 3, 4],
+          "frameRate": 6,
+          "loop": true
+        },
+        "attack": {
+          "frames": [5, 6, 7, 8, 9],
+          "frameRate": 14,
+          "loop": false
+        },
+        "death": {
+          "frames": [10, 11, 12, 13, 14],
+          "frameRate": 10,
+          "loop": false
+        }
+      }
+    }
+  },
+  "newParagonUnit": {
+    "name": "New Paragon Unit",
+    "side": "player",
+    "faction": "paragon",
+    "desc": "Card",
+    "squadSize": 5,
+    "health": 99999,
+    "armor": 6,
+    "damage": 15,
+    "fireRate": 1,
+    "range": 2.6,
+    "ammo": 60,
+    "moveSpeed": 0.8,
+    "healthEffect": {
+      "damage": 0.6,
+      "moveSpeed": 0.25,
+      "armor": 0.4,
+      "fireRate": 0
+    },
+    "cost": {
+      "azurite": 40,
+      "power": 20,
+      "verdite": 11
+    },
+    "supply": 1,
+    "building": "vehiclebay",
+    "reqLevel": 1,
+    "campLevel": 1,
+    "portrait": "assets/custom/units-newparagonunit-portrait.png?v=mx1yzc8m",
+    "sprite": {
+      "image": "assets/custom/units-newparagonunit-sheet.png?v=mx200ilj",
+      "frames": [
+        [10, 10, 108, 110],
+        [138, 10, 108, 110],
+        [266, 10, 108, 110],
+        [394, 10, 108, 110],
+        [522, 10, 108, 110],
+        [650, 10, 108, 110],
+        [778, 10, 108, 110],
+        [906, 10, 108, 110]
+      ],
+      "anims": {
+        "idle": {
+          "frames": [1, 2, 3, 0, 4, 5, 6, 7],
+          "frameRate": 6,
+          "loop": true
+        }
+      },
+      "scale": 1
+    }
+  }
+}

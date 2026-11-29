@@ -1,5 +1,15 @@
 # Sprites
 
+> **Units, player buildings, resources (names, icons, crystal fields) and enemy bases don't need this file.** Use the **Dev** button in the game's top bar:
+> add or delete units for either side, set their stats and portrait, upload a sprite sheet and cut it
+> into idle / move / attack / death animations (grid, manual boxes, or auto-detect), and draw
+> hand-made Axiom bases, and edit or add player buildings (per-faction icons and sprites) on the Buildings tab.
+> While `npm run dev` is running, **Save** writes `public/data/units.json`, `public/data/buildings.json`, `public/data/resources.json`,
+> `public/data/bases.json` and uploaded pictures in `public/assets/custom/`. On a built copy of the game
+> Save downloads the JSON files instead; copy them into `public/data/`.
+>
+> This manifest is still used for Axiom camp buildings, the harvester drone and world-map icons.
+
 Anything listed in `manifest.json` is drawn as an (animated) sprite.
 Anything **not** listed keeps its built-in vector shape, so you can add art one piece at a time.
 
@@ -28,11 +38,29 @@ Under `"art"`, use one of these keys:
 | What | Keys |
 |---|---|
 | Base buildings | `building-hub`, `building-extractor`, `building-generator`, `building-refinery`, `building-vault`, `building-battery`, `building-barracks`, `building-vehiclebay` |
+| Faction versions | add `@<artSet>` to a key, e.g. `building-hub@paragon`. A faction's `artSet` is set in `src/game/data.ts` (Aegis uses `paragon`). Falls back to the plain key. |
 | Crystal fields | `field-verdite`, `field-azurite` |
-| Your units (battle) | `unit-trooper`, `unit-lancer`, `unit-rover`, `unit-breaker` |
-| Raider objects (battle) | `enemy-core`, `enemy-depot`, `enemy-shack`, `enemy-gunnest`, `enemy-cannon`, `enemy-militia`, `enemy-buggy` |
+| Units (battle) | whatever `art` says in `src/game/units.ts`: `unit-rifleman` (Paragon), `unit-axiomRifleman` (Axiom) |
+| Axiom camp buildings | `axiom-command`, `axiom-storage`, `axiom-energy`, `axiom-reactor`, `axiom-processing`, `axiom-extractor`, `axiom-infantry` |
 | Base harvester droid (drives around each Extractor) | `drone-harvester` |
 | World map | `world-home`, `world-camp` (all camps), or per tier `world-outpost`, `world-fortress` |
+
+Units are drawn as squads of soldiers. Animations used in battle: `idle`, `move` (walking), `attack`
+(plays as they fire) and `death` (plays once; the body stays a few seconds, then fades).
+
+### Combining animation strips into one sheet
+
+`tools/combine_strips.py` takes several horizontal strips (one animation each) and stacks them into a
+single sheet, lined up on the character's feet. This is how the rifleman sheets were made:
+
+```
+python tools/combine_strips.py client/public/assets/sprites/units/AXIOM/RiflemanAxiom.png --cell 128 --box 640 ^
+    idle=client/public/assets/sprites/units/AXIOM/RiflemanIdleFrontAnimation.png:5 ^
+    shoot=client/public/assets/sprites/units/AXIOM/RiflemanShootingFrontAnimation.png:5 ^
+    death=client/public/assets/sprites/units/AXIOM/RiflemanDyingFrontAnimation.png:5
+```
+
+It prints the frame numbers for each row to paste into `manifest.json`.
 
 ```jsonc
 "unit-breaker": {

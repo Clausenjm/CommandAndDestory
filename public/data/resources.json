@@ -1,0 +1,32 @@
+{
+  "verdite": {
+    "name": "Verdite",
+    "color": "#5ee06a",
+    "fieldSprite": {
+      "image": "assets/sprites/fields/verdite-256.png",
+      "frames": [],
+      "anims": {},
+      "scale": 1.05,
+      "offsetY": 0
+    }
+  },
+  "azurite": {
+    "name": "Azurite",
+    "color": "#5fa8ff",
+    "fieldSprite": {
+      "image": "assets/sprites/fields/azurite.png",
+      "frames": [],
+      "anims": {},
+      "scale": 1.05,
+      "offsetY": 0
+    }
+  },
+  "power": {
+    "name": "Power",
+    "color": "#ffd84a"
+  },
+  "credits": {
+    "name": "Credits",
+    "color": "#e9eef5"
+  }
+}
