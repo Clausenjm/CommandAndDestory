@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FACTIONS, FactionId } from '../game/data';
+import { FACTIONS, FactionId, RES_INFO } from '../game/data';
 import { store } from '../game/store';
 
 export function TitleScreen() {
@@ -14,7 +14,7 @@ export function TitleScreen() {
             </div>
             <p className="title-blurb">
                 Crystal shards rained across the frontier, and every faction wants them. Claim a patch of wasteland, mine
-                Verdite and Azurite, power up your base, and send your strike force against the raider camps around you.
+                {RES_INFO.verdite.name} and {RES_INFO.azurite.name}, power up your base, and send your strike force against the raider camps around you.
             </p>
             <div className="title-step">1. Choose your faction</div>
             <div className="faction-row">

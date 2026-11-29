@@ -5,7 +5,7 @@ import { WorldScene } from './scenes/WorldScene';
 import { BattleScene } from './scenes/BattleScene';
 import type { View } from './store';
 
-const SCENE_FOR: Record<View, string> = { base: 'Base', world: 'World', battle: 'Battle' };
+const SCENE_FOR: Record<View, string> = { base: 'Base', world: 'World', prep: 'Battle', battle: 'Battle' };
 
 const config: Phaser.Types.Core.GameConfig = {
     type: AUTO,
@@ -16,8 +16,12 @@ const config: Phaser.Types.Core.GameConfig = {
     scene: [Boot, BaseScene, WorldScene, BattleScene],
 };
 
+/** The running game (the Dev page uses it to reload unit sprites). */
+export let currentGame: Game | null = null;
+
 const StartGame = (parent: string) => {
     const game = new Game({ ...config, parent });
+    currentGame = game;
     if (import.meta.env.DEV) (window as unknown as { game: Game }).game = game; // debug handle
     return game;
 };

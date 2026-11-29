@@ -1,5 +1,5 @@
 import { Scene } from 'phaser';
-import { BASE_BG, MANIFEST_KEY, Manifest, SPRITE_DIR, registerArt } from '../sprites';
+import { BASE_BG, MANIFEST_KEY, Manifest, SPRITE_DIR, queueContentSprites, registerArt } from '../sprites';
 
 /**
  * First scene: loads the optional sprite manifest and every sheet it lists, registers
@@ -10,6 +10,7 @@ export class Boot extends Scene {
 
     preload() {
         this.cameras.main.setBackgroundColor(0x0d1014);
+        queueContentSprites(this); // unit and building sheets from public/data/*.json
         this.load.setPath(SPRITE_DIR);
         this.load.once(`filecomplete-json-${MANIFEST_KEY}`, (_key: string, _type: string, data: Manifest) => {
             for (const s of data?.sheets ?? []) {

@@ -1,36 +1,27 @@
 {
   "sheets": [
-    { "key": "ex-generator", "type": "spritesheet", "image": "examples/generator.png", "frameWidth": 128, "frameHeight": 128 },
-    { "key": "ex-rover", "type": "spritesheet", "image": "examples/rover.png", "frameWidth": 96, "frameHeight": 96 },
-    { "key": "azurite-field", "type": "image", "image": "fields/azurite.png" },
-    { "key": "verdite-field", "type": "image", "image": "fields/verdite-256.png" },
-    { "key": "hub", "type": "image", "image": "buildings/ConstructionHub-320.png" },
-    { "key": "vault", "type": "image", "image": "buildings/crystalVault-256.png" },
-    { "key": "harvester", "type": "spritesheet", "image": "units/harvester.png", "frameWidth": 256, "frameHeight": 256 }
+    {"key": "harvester", "type": "spritesheet", "image": "units/harvester.png", "frameWidth": 256, "frameHeight": 256},
+    {"key": "axiom-command", "type": "image", "image": "buildings/axiom/CommandCenterAxiom.png"},
+    {"key": "axiom-storage", "type": "image", "image": "buildings/axiom/ResourceStorageAxiom.png"},
+    {"key": "axiom-energy", "type": "image", "image": "buildings/axiom/EnergyStorageAxiom.png"},
+    {"key": "axiom-reactor", "type": "image", "image": "buildings/axiom/EnergyReactorAxiom.png"},
+    {"key": "axiom-processing", "type": "image", "image": "buildings/axiom/ProcessingFacilityAxiom.png"},
+    {"key": "axiom-extractor", "type": "image", "image": "buildings/axiom/NanomatterExtractorAxiom.png"},
+    {"key": "axiom-infantry", "type": "image", "image": "buildings/axiom/InfantryFacilityAxiom.png"},
+    {"key": "rifleman-paragon", "type": "spritesheet", "image": "units/paragon/RiflemanParagon.png", "frameWidth": 128, "frameHeight": 128},
+    {"key": "rifleman-axiom", "type": "spritesheet", "image": "units/AXIOM/RiflemanAxiom.png", "frameWidth": 128, "frameHeight": 128}
   ],
   "art": {
-    "field-azurite": { "sheet": "azurite-field", "scale": 1.05 },
-    "field-verdite": { "sheet": "verdite-field", "scale": 1.05 },
-    "building-hub": { "sheet": "hub", "scale": 1.3, "offsetY": -0.08 },
-    "building-vault": { "sheet": "vault", "scale": 1.15, "offsetY": -0.04 },
-    "drone-harvester": {
-      "sheet": "harvester",
-      "frame": 0,
-      "directions": [0, 1, 2, 3, 4, 5, 6, 7]
-    },
-    "building-generator": {
-      "sheet": "ex-generator",
-      "anims": { "idle": { "frames": [0, 1, 2, 3, 4, 5, 6, 7], "frameRate": 12 } }
-    },
-    "unit-rover": {
-      "sheet": "ex-rover",
-      "rotate": true,
-      "scale": 0.8,
-      "anims": {
-        "idle":   { "frames": [0, 1], "frameRate": 3 },
-        "move":   { "frames": [2, 3, 4, 5], "frameRate": 12 },
-        "attack": { "frames": [6, 7, 8, 6], "frameRate": 14 }
-      }
-    }
+    "drone-harvester": {"sheet": "harvester", "frame": 0, "directions": [0, 1, 2, 3, 4, 5, 6, 7]},
+    "axiom-command": {"sheet": "axiom-command", "scale": 1.3, "offsetY": -0.06},
+    "axiom-storage": {"sheet": "axiom-storage", "scale": 1.1, "offsetY": -0.06},
+    "axiom-energy": {"sheet": "axiom-energy", "scale": 1.1, "offsetY": -0.06},
+    "axiom-reactor": {"sheet": "axiom-reactor", "scale": 1.1, "offsetY": -0.06},
+    "axiom-processing": {"sheet": "axiom-processing", "scale": 1.1, "offsetY": -0.06},
+    "axiom-extractor": {"sheet": "axiom-extractor", "scale": 1.1, "offsetY": -0.06},
+    "axiom-infantry": {"sheet": "axiom-infantry", "scale": 1.1, "offsetY": -0.06},
+    "world-camp": {"sheet": "axiom-command", "scale": 1.15},
+    "unit-rifleman": {"sheet": "rifleman-paragon", "anims": {"idle": {"frames": [0, 1, 2, 3, 4], "frameRate": 6}, "move": {"frames": [6, 7, 8, 9, 10], "frameRate": 10}, "death": {"frames": [12, 13, 14, 15, 16, 17], "frameRate": 10}}},
+    "unit-axiomRifleman": {"sheet": "rifleman-axiom", "anims": {"idle": {"frames": [0, 1, 2, 3, 4], "frameRate": 6}, "attack": {"frames": [5, 6, 7, 8, 9], "frameRate": 14}, "death": {"frames": [10, 11, 12, 13, 14], "frameRate": 10}}}
   }
 }
