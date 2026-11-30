@@ -1,14 +1,15 @@
 {
   "verdite": {
     "name": "Verdite",
-    "color": "#5ee06a",
+    "color": "#dedede",
     "fieldSprite": {
-      "image": "assets/sprites/fields/verdite-256.png",
+      "image": "assets/custom/resources-verdite-field.png?v=mx2n2jq6",
       "frames": [],
       "anims": {},
       "scale": 1.05,
       "offsetY": 0
-    }
+    },
+    "icon": "assets/custom/resources-verdite-icon.png?v=mx2n2ruu"
   },
   "azurite": {
     "name": "Azurite",

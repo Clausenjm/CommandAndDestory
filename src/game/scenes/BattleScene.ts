@@ -4,9 +4,9 @@ import {
     BASE_ROWS, BattleResult, CampLayout, DEPLOY_Y, FIELD_W, STRIDE, TOTAL_ROWS, generateCamp,
 } from '../battle';
 import { store } from '../store';
-import { UnitId, unitStats } from '../units';
+import { DirAnimator, DirName, SpriteLayer, UnitId, dirsWith, layerArtKey, pickDir, turnFrameIndex, unitStats } from '../units';
 import { drawCampBuilding, drawCrystals, drawSoldier } from '../draw';
-import { BASE_BG, artFor, fitSprite, makeSprite, playAnim } from '../sprites';
+import { BASE_BG, artFor, fitSprite, frameShift, makeSprite, playAnim } from '../sprites';
 
 /** Height of the React panel at the bottom (formation grid in prep, controls in battle). */
 const PREP_PANEL = 250;
@@ -14,12 +14,18 @@ const TOP_BAR = 64;
 /** Where each soldier stands inside its squad, in tiles. */
 const SOLDIER_OFFSETS = [[0, -0.2], [-0.25, -0.02], [0.25, -0.02], [-0.13, 0.2], [0.13, 0.2], [0, 0.04], [-0.32, 0.22], [0.32, 0.22]];
 
+interface LayerView { spr: GameObjects.Sprite; def: SpriteLayer; angle: number; dirs?: DirAnimator; aimDirs: DirName[] } // angle: turn from facing forward (radians)
 interface SquadView {
     ent: number; // entity index (battle) or -1 (prep)
     kind: UnitId;
     side: 'att' | 'def';
-    soldiers: { spr: GameObjects.Sprite | null; dead: number }[]; // dead = seconds since death (0 = alive)
+    soldiers: { spr: GameObjects.Sprite | null; layers: LayerView[]; dead: number }[]; // dead = seconds since death (0 = alive)
+    aimEnt: number; // entity it last shot at
+    aimT: number; // battle time of that shot
+    fireDirs: DirName[]; // body has shoot-by-direction animations for these
 }
+const SOLDIER_SIZE = 0.55; // of a tile
+const AIM_HOLD = 1.5; // seconds a turret keeps pointing at its last target
 
 export class BattleScene extends Scene {
     private back!: GameObjects.Graphics; // backdrop + area tints
@@ -81,7 +87,7 @@ export class BattleScene extends Scene {
         this.bgs = [];
         this.buildingSprites.forEach(s => s?.destroy());
         this.buildingSprites = [];
-        this.squads.forEach(q => q.soldiers.forEach(s => s.spr?.destroy()));
+        this.squads.forEach(q => q.soldiers.forEach(s => { s.spr?.destroy(); s.layers.forEach(l => l.spr.destroy()); }));
         this.squads = [];
         this.booms = [];
     }
@@ -163,11 +169,19 @@ export class BattleScene extends Scene {
         const n = Math.min(size, SOLDIER_OFFSETS.length);
         const startAlive = Math.ceil(hpFrac * n - 1e-6); // soldiers lost in an earlier attack are already gone
         const soldiers = Array.from({ length: n }, (_, i) => {
-            const spr = artFor(u.art) ? makeSprite(this, u.art, 0, 0, this.ts * 0.55) : null;
-            if (i >= startAlive) spr?.setVisible(false);
-            return { spr, dead: i >= startAlive ? 99 : 0 };
+            const spr = artFor(u.art) ? makeSprite(this, u.art, 0, 0, this.ts * SOLDIER_SIZE) : null;
+            const layers: LayerView[] = [];
+            (u.layers ?? []).forEach((def, k) => {
+                const l = makeSprite(this, layerArtKey(kind, k), 0, 0, this.ts * SOLDIER_SIZE);
+                if (!l) return;
+                l.setOrigin(def.pivot[0], def.pivot[1]);
+                if (def.aim === 'frames' || def.aim === 'directions') l.anims.stop();
+                layers.push({ spr: l, def, angle: 0, dirs: def.aim === 'directions' ? new DirAnimator(def.sheet) : undefined, aimDirs: dirsWith(def.sheet, 'aim') });
+            });
+            if (i >= startAlive) { spr?.setVisible(false); layers.forEach(l => l.spr.setVisible(false)); }
+            return { spr, layers, dead: i >= startAlive ? 99 : 0 };
         });
-        return { ent, kind, side, soldiers };
+        return { ent, kind, side, soldiers, aimEnt: -1, aimT: -99, fireDirs: dirsWith(u.sprite, 'fire') };
     }
 
     update(_t: number, delta: number) {
@@ -188,7 +202,7 @@ export class BattleScene extends Scene {
     private py(y: number) { return y * this.ts; }
 
     /** Place a squad's soldiers around (x,y) and pick their animation. */
-    private drawSquad(q: SquadView, x: number, y: number, alive: number, state: 'idle' | 'move' | 'attack', dt: number) {
+    private drawSquad(q: SquadView, x: number, y: number, alive: number, state: 'idle' | 'move' | 'attack', dt: number, target: { x: number; y: number } | null = null) {
         const ts = this.ts;
         const up = q.side === 'att';
         q.soldiers.forEach((s, i) => {
@@ -197,25 +211,94 @@ export class BattleScene extends Scene {
             if (i >= alive) {
                 if (s.dead === 0) {
                     s.dead = 0.001;
-                    if (s.spr && !playAnim(s.spr, 'death', true)) s.spr.setVisible(false);
+                    const bodyDies = !!s.spr && playAnim(s.spr, 'death', true);
+                    if (s.spr && !bodyDies) s.spr.setVisible(false);
+                    // parts play their own death, stay on the wreck, or vanish with the body
+                    for (const l of s.layers) if (!playAnim(l.spr, 'death', true) && !bodyDies) l.spr.setVisible(false);
                 }
                 s.dead += dt;
-                if (s.spr) s.spr.setDepth(3).setAlpha(Math.max(0, 1 - Math.max(0, s.dead - 3) / 2));
+                const fade = Math.max(0, 1 - Math.max(0, s.dead - 3) / 2);
+                if (s.spr) s.spr.setDepth(3).setAlpha(fade);
+                s.layers.forEach((l, k) => l.spr.setDepth(3 + (l.def.above ? 1 : -1) * (k + 1) * 1e-5).setAlpha(fade));
                 return;
             }
             if (s.spr) {
-                fitSprite(s.spr, ts * 0.55);
+                fitSprite(s.spr, ts * SOLDIER_SIZE);
                 s.spr.setVisible(true).setAlpha(1).setPosition(sx, sy + (s.spr.getData('offsetY') as number)).setDepth(5 + sy / 10000);
-                const busy = s.spr.anims.isPlaying && s.spr.anims.currentAnim?.key.endsWith(':attack');
-                if (busy) return;
-                // squads fire in turns so not every soldier flashes at once
-                if (state === 'attack' && (i + Math.floor(this.t * 4)) % 3 === 0 && playAnim(s.spr, 'attack', true)) return;
-                if (!(state === 'move' && playAnim(s.spr, 'move'))) playAnim(s.spr, 'idle');
-            } else {
+            }
+            // squads fire in turns so not every soldier flashes at once
+            const fires = state === 'attack' && (i + Math.floor(this.t * 4)) % 3 === 0;
+            this.placeLayers(s, sx, sy, up, target, dt, fires);
+            let anim = '';
+            if (s.spr) {
+                const cur = s.spr.anims.currentAnim?.key ?? '';
+                const busy = s.spr.anims.isPlaying && (cur.endsWith(':attack') || cur.includes(':fire:'));
+                if (!busy) {
+                    // shoot-by-direction frames if the body has them, else the plain attack
+                    const heading = target ? Math.atan2(target.x - sx, -(target.y - sy)) : (up ? 0 : Math.PI);
+                    const d = fires && q.fireDirs.length ? pickDir(heading, q.fireDirs, up ? 'up' : 'down') : null;
+                    if (d && playAnim(s.spr, `fire:${d}`, true)) anim = 'attack';
+                    else if (fires && playAnim(s.spr, 'attack', true)) anim = 'attack';
+                    else if (state === 'move' && playAnim(s.spr, 'move')) anim = 'move';
+                    else { playAnim(s.spr, 'idle'); anim = 'idle'; }
+                }
+            } else anim = fires ? 'attack' : state;
+            if (s.spr) { const [fx, fy] = frameShift(s.spr); s.spr.x += fx; s.spr.y += fy; } // lined-up frames
+            for (const l of s.layers) {
+                if (l.def.aim === 'frames' || l.def.aim === 'directions' || !anim) continue;
+                const lbusy = l.spr.anims.isPlaying && l.spr.anims.currentAnim?.key.endsWith(':attack');
+                if (anim === 'attack' && playAnim(l.spr, 'attack', true)) continue;
+                if (lbusy) continue;
+                if (!(anim === 'move' && playAnim(l.spr, 'move'))) playAnim(l.spr, 'idle');
+            }
+            if (!s.spr) {
                 const color = q.side === 'att' ? FACTIONS[store.state!.faction].hex : 0xa24bff;
                 drawSoldier(this.g, sx, sy, ts * 0.55, color, up);
             }
         });
+    }
+
+    /** Put a soldier's extra parts (turrets etc.) on it and turn them toward the target. */
+    private placeLayers(s: SquadView['soldiers'][number], sx: number, sy: number, up: boolean, target: { x: number; y: number } | null, dt: number, fires = false) {
+        if (!s.layers.length) return;
+        const forward = up ? 0 : Math.PI; // heading the unit faces, clockwise from screen-up
+        const bodyDepth = 5 + sy / 10000;
+        const by = sy + (s.spr ? (s.spr.getData('offsetY') as number) : 0);
+        s.layers.forEach((l, k) => {
+            const def = l.def;
+            // pixel scale of the body art, so the parts line up with it
+            const fw = l.spr.frame.realWidth || l.spr.width, fh = l.spr.frame.realHeight || l.spr.height;
+            const px = s.spr ? s.spr.scaleX : (this.ts * SOLDIER_SIZE) / Math.max(fw, fh);
+            l.spr.setScale(px * (def.scale || 1));
+            l.spr.setVisible(true).setAlpha(1).setPosition(sx + def.x * px, by + def.y * px)
+                .setDepth(bodyDepth + (def.above ? 1 : -1) * (k + 1) * 1e-5);
+            if (def.aim === 'none') return;
+            if (def.aim === 'directions' && l.dirs) {
+                const heading = target ? Math.atan2(target.x - l.spr.x, -(target.y - l.spr.y)) : forward;
+                const want = target ? pickDir(heading, l.aimDirs, up ? 'up' : 'down') : null;
+                const f = l.dirs.update(dt * Math.max(1, store.ui.battleSpeed), want, fires);
+                const name = artFor(l.spr.getData('art') as string)?.frameNames?.[f];
+                if (name && l.spr.frame.name !== name) l.spr.setFrame(name);
+                return;
+            }
+            let want = 0;
+            if (target) {
+                const heading = Math.atan2(target.x - l.spr.x, -(target.y - l.spr.y));
+                want = Math.atan2(Math.sin(heading - forward), Math.cos(heading - forward));
+            }
+            const step = ((def.turnSpeed || 240) * Math.PI / 180) * dt * Math.max(1, store.ui.battleSpeed);
+            const diff = Math.atan2(Math.sin(want - l.angle), Math.cos(want - l.angle));
+            l.angle += Math.max(-step, Math.min(step, diff));
+            if (def.aim === 'rotate') l.spr.setRotation(l.angle);
+            else {
+                const dirs = artFor(l.spr.getData('art') as string)?.directions;
+                if (dirs?.length) {
+                    const f = dirs[turnFrameIndex(def, dirs.length, forward + l.angle)];
+                    if (l.spr.frame.name !== String(f)) l.spr.setFrame(f);
+                }
+            }
+        });
+        for (const l of s.layers) { const [fx, fy] = frameShift(l.spr); l.spr.x += fx; l.spr.y += fy; } // lined-up frames
     }
 
     private bars(x: number, y: number, hpFrac: number, ammoFrac: number | null) {
@@ -283,14 +366,21 @@ export class BattleScene extends Scene {
         });
 
         const shooting = new Set(frame.shots.map(s => s.from));
+        // what each squad last shot at, so turrets can point at it
+        const byEnt = new Map(this.squads.map(q => [q.ent, q]));
+        for (let k = Math.max(0, fi - 3); k <= fi; k++) {
+            for (const sh of b.frames[k].shots) { const q = byEnt.get(sh.from); if (q) { q.aimEnt = sh.to; q.aimT = k * b.dt; } }
+        }
         let frontY = Infinity;
         for (const q of this.squads) {
             const i = q.ent, e = b.entities[i];
-            if (time < e.deployAt) { q.soldiers.forEach(s => s.spr?.setVisible(false)); continue; }
+            if (time < e.deployAt) { q.soldiers.forEach(s => { s.spr?.setVisible(false); s.layers.forEach(l => l.spr.setVisible(false)); }); continue; }
             const x = this.px(P(i, 0)), y = this.py(P(i, 1)), hp = P(i, 2);
             const moving = Math.abs(P(i, 0) - prev.pos[i * STRIDE]) + Math.abs(P(i, 1) - prev.pos[i * STRIDE + 1]) > 0.001;
             const alive = hp <= 0 ? 0 : Math.ceil((hp / e.maxHp) * q.soldiers.length - 1e-6);
-            this.drawSquad(q, x, y, alive, shooting.has(i) ? 'attack' : moving ? 'move' : 'idle', dt);
+            let target: { x: number; y: number } | null = null;
+            if (q.aimEnt >= 0 && time - q.aimT < AIM_HOLD && P(q.aimEnt, 2) > 0) target = { x: this.px(P(q.aimEnt, 0)), y: this.py(P(q.aimEnt, 1)) };
+            this.drawSquad(q, x, y, alive, shooting.has(i) ? 'attack' : moving ? 'move' : 'idle', dt, target);
             if (hp > 0) {
                 this.bars(x, y - this.ts * 0.5, hp / e.maxHp, P(i, 3) / e.maxAmmo);
                 if (P(i, 3) <= 0) { // out of ammo marker

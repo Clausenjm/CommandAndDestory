@@ -8,6 +8,26 @@
 > `public/data/bases.json` and uploaded pictures in `public/assets/custom/`. On a built copy of the game
 > Save downloads the JSON files instead; copy them into `public/data/`.
 >
+> **Units with separate parts** (a tank turret on its hull, a gun on a buggy): under the unit's battle sprite, use
+> **Extra parts**. Each part has its own picture or frames (it can come from the body's sheet), is dragged into place on
+> the body and gets a turning point. The usual choice is **Animation for each direction**: on the direction compass
+> (↖ ↑ ↗ ← → ↙ ↓ ↘) give each direction the frames that turn the part there (the last one is held while shooting, and it
+> plays backwards to turn back), plus optional "shoot" frames. A target in the next column uses the diagonal on that
+> side; a target straight ahead keeps the resting pose unless ↑ (or ↓ for defenders) has frames. Parts can also stay
+> still, rotate one picture, or pick from a full circle of angle frames. A unit can have several parts.
+> The body's own sheet can have "shoot" frames per direction too (the compass in its Cut frames window); they replace
+> the plain attack when shooting that way, which suits enemy soldiers firing ↙ / ↘.
+>
+> **Frames that jump around:** in Cut frames, open **Line up**. Each frame is drawn over a faded copy of the resting
+> frame; drag it (or use the arrow keys) until the parts that shouldn't move sit on top, or press **Auto line up all**.
+> For turrets, choose **a turning part**: put the yellow turning point on the turret ring (Set turning point / Find
+> middle), then **Every direction**. It works out how far each frame is turned and keeps the turning point in place.
+> The nudges are saved with the sheet (`offsets`) and used in battle. Auto-detect now cuts evenly spaced sheets as an
+> exact grid.
+>
+> **Portraits:** "Make from sprite…" lets you pick any frame of the body's sheet, include the extra parts (resting or
+> aiming a direction), zoom and drag to frame it, and saves the picture as the portrait.
+>
 > This manifest is still used for Axiom camp buildings, the harvester drone and world-map icons.
 
 Anything listed in `manifest.json` is drawn as an (animated) sprite.

@@ -4,7 +4,7 @@ import { Animations, Game, GameObjects, Scene, Textures } from 'phaser';
 
 /** Scene or Game: both give the global texture and animation managers. */
 type Managers = { textures: Textures.TextureManager; anims: Animations.AnimationManager };
-import { SpriteSheet, unitArtKey, unitIds, unitStats } from './units';
+import { SpriteSheet, layerArtKey, unitArtKey, unitIds, unitStats } from './units';
 import { ART_SETS, BUILDINGS, buildingIds } from './buildings';
 import { FIELD_TYPES, RES_INFO } from './data';
 
@@ -39,6 +39,10 @@ export interface ArtDef {
     /** Pre-rendered facings instead of rotating: 8 frames, first facing the camera (down),
      *  then turning counter-clockwise (down-right, right, up-right, up, up-left, left, down-left). */
     directions?: (number | string)[];
+    /** Every cut frame's name, by frame number (data-file sheets only). */
+    frameNames?: string[];
+    /** Nudge per frame name, in sheet pixels (frames lined up in the Dev page). */
+    frameOffsets?: Record<string, [number, number]>;
 }
 
 export interface Manifest { sheets: SheetDef[]; art: Record<string, ArtDef>; }
@@ -100,6 +104,7 @@ function contentSheets(): { key: string; sheet: SpriteSheet }[] {
     for (const id of unitIds()) {
         const sp = unitStats(id).sprite;
         if (sp?.image) out.push({ key: unitArtKey(id), sheet: sp });
+        unitStats(id).layers?.forEach((l, i) => { if (l.sheet?.image) out.push({ key: layerArtKey(id, i), sheet: l.sheet }); });
     }
     for (const f of FIELD_TYPES) {
         const sp = RES_INFO[f].fieldSprite;
@@ -143,11 +148,17 @@ export function registerContentSprites(scene: Managers) {
         const name = (i: number) => `${key}#${v}#${Math.max(0, Math.min(sp.frames.length - 1, i))}`;
         const anims: Record<string, AnimDef> = {};
         for (const [a, def] of Object.entries(sp.anims ?? {})) {
-            if (!def?.frames?.length) continue;
+            if (!def?.frames?.length || a === 'turn') continue;
             anims[a] = { frames: def.frames.map(name), frameRate: def.frameRate || 8, repeat: def.loop ? -1 : 0 };
         }
-        const first = sp.anims?.idle?.frames?.[0] ?? 0;
-        addArt(scene, key, { ...base, frame: name(first), anims });
+        const turn = sp.anims?.turn?.frames;
+        const first = sp.anims?.idle?.frames?.[0] ?? turn?.[0] ?? 0;
+        const frameOffsets: Record<string, [number, number]> = {};
+        sp.offsets?.forEach((o, i) => { if (o && (o[0] || o[1]) && i < sp.frames.length) frameOffsets[name(i)] = o; });
+        addArt(scene, key, {
+            ...base, frame: name(first), anims, directions: turn?.length ? turn.map(name) : undefined, frameNames: sp.frames.map((_, i) => name(i)),
+            frameOffsets: Object.keys(frameOffsets).length ? frameOffsets : undefined,
+        });
     }
     artVersion++;
 }
@@ -166,6 +177,14 @@ export async function reloadContentSprites(game: Game) {
 }
 
 export function artFor(key: string): ArtDef | null { return art[key] ?? null; }
+
+/** How far to move a sprite so its current frame sits where it was lined up (screen px, rotated with the sprite). */
+export function frameShift(spr: GameObjects.Sprite): [number, number] {
+    const o = art[spr.getData('art') as string]?.frameOffsets?.[spr.frame.name];
+    if (!o) return [0, 0];
+    const x = o[0] * spr.scaleX, y = o[1] * spr.scaleY, r = spr.rotation;
+    return [x * Math.cos(r) - y * Math.sin(r), x * Math.sin(r) + y * Math.cos(r)];
+}
 
 /** Faction-specific art if the manifest has it ("building-hub@paragon"), else the shared key. */
 export function factionArt(key: string, artSet?: string) {

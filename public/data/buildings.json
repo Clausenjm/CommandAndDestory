@@ -24,13 +24,16 @@
     "trains": false,
     "art": {
       "default": {
-        "icon": "assets/icons/hub.png",
+        "icon": "assets/custom/buildings-hub-default-icon.png?v=mx24h3f9",
         "sprite": {
-          "image": "assets/sprites/buildings/ConstructionHub-320.png",
-          "frames": [],
+          "image": "assets/custom/buildings-hub-default-sheet.png?v=mx24fw8s",
+          "frames": [
+            [7, 1, 186, 206],
+            [1, 0, 317, 279]
+          ],
           "anims": {},
-          "scale": 1.3,
-          "offsetY": -0.08
+          "scale": 1.1,
+          "offsetY": -0.06
         }
       },
       "paragon": {
@@ -97,34 +100,11 @@
     "art": {
       "default": {
         "sprite": {
-          "image": "assets/sprites/examples/generator.png",
-          "frames": [
-            [0, 0, 128, 128],
-            [128, 0, 128, 128],
-            [256, 0, 128, 128],
-            [384, 0, 128, 128],
-            [512, 0, 128, 128],
-            [640, 0, 128, 128],
-            [768, 0, 128, 128],
-            [896, 0, 128, 128]
-          ],
-          "anims": {
-            "idle": {
-              "frames": [0, 1, 2, 3, 4, 5, 6, 7],
-              "frameRate": 12,
-              "loop": true
-            }
-          },
+          "image": "assets/custom/buildings-generator-default-sheet.png?v=mx24beyi",
+          "frames": [],
+          "anims": {},
           "scale": 1,
-          "offsetY": 0,
-          "grid": {
-            "frameWidth": 128,
-            "frameHeight": 128,
-            "offsetX": 0,
-            "offsetY": 0,
-            "gapX": 0,
-            "gapY": 0
-          }
+          "offsetY": -0.03
         },
         "icon": "assets/custom/buildings-generator-default-icon.png?v=mx1ysgxx"
       }
@@ -318,5 +298,24 @@
       "base": 3,
       "perLevel": 2
     }
+  },
+  "newBuilding": {
+    "name": "New Building",
+    "desc": "",
+    "color": "#8fa3b8",
+    "factions": [],
+    "cost": {
+      "verdite": 100
+    },
+    "costGrowth": 1.5,
+    "maxLevel": 15,
+    "hubCap": true,
+    "requires": [],
+    "core": false,
+    "onField": false,
+    "health": 500,
+    "levelBoost": 1.3,
+    "trains": true,
+    "art": {}
   }
 }
