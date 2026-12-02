@@ -3,7 +3,9 @@
     "name": "Construction Hub",
     "desc": "Heart of your base. Raises max building level, build slots and storage.",
     "color": "#8fa3b8",
-    "factions": [],
+    "factions": [
+      "paragon"
+    ],
     "cost": {
       "verdite": 250,
       "power": 150
@@ -20,17 +22,19 @@
     "core": true,
     "onField": false,
     "health": 1500,
-    "levelBoost": 1.3,
     "trains": false,
     "art": {
       "default": {
-        "icon": "assets/icons/hub.png",
+        "icon": "assets/custom/buildings-hub-default-icon.png?v=mx24h3f9",
         "sprite": {
-          "image": "assets/sprites/buildings/ConstructionHub-320.png",
-          "frames": [],
+          "image": "assets/custom/buildings-hub-default-sheet.png?v=mx24fw8s",
+          "frames": [
+            [7, 1, 186, 206],
+            [1, 0, 317, 279]
+          ],
           "anims": {},
-          "scale": 1.3,
-          "offsetY": -0.08
+          "scale": 0.9,
+          "offsetY": -0.06
         }
       },
       "paragon": {
@@ -39,17 +43,38 @@
           "image": "assets/sprites/buildings/paragon/game/ConstructionHubParagon-320.png",
           "frames": [],
           "anims": {},
-          "scale": 1.3,
+          "scale": 1,
           "offsetY": -0.06
         }
       }
-    }
+    },
+    "upgradeRules": [
+      {
+        "from": 1,
+        "to": 1,
+        "costs": {
+          "verdite": "0",
+          "power": "0"
+        }
+      }
+    ],
+    "statRules": [
+      {
+        "from": 2,
+        "to": 15,
+        "stats": {
+          "health": "start * 1.3 ^ (L - 1)"
+        }
+      }
+    ]
   },
   "extractor": {
     "name": "Extractor",
     "desc": "Mines the crystal field it sits on. +25% per adjacent Vault.",
     "color": "#c9a227",
-    "factions": [],
+    "factions": [
+      "paragon"
+    ],
     "cost": {
       "verdite": 60,
       "power": 15
@@ -61,7 +86,6 @@
     "core": false,
     "onField": true,
     "health": 300,
-    "levelBoost": 1.3,
     "trains": false,
     "art": {
       "default": {
@@ -75,13 +99,35 @@
     "bonus": {
       "from": "vault",
       "pct": 25
-    }
+    },
+    "upgradeRules": [
+      {
+        "from": 1,
+        "to": 1,
+        "costs": {
+          "verdite": "0",
+          "power": "0"
+        }
+      }
+    ],
+    "statRules": [
+      {
+        "from": 2,
+        "to": 15,
+        "stats": {
+          "health": "start * 1.3 ^ (L - 1)",
+          "production": "start * 1.3 ^ (L - 1)"
+        }
+      }
+    ]
   },
   "generator": {
     "name": "Generator",
     "desc": "Produces Power. +30% per adjacent Battery.",
     "color": "#e0b100",
-    "factions": [],
+    "factions": [
+      "paragon"
+    ],
     "cost": {
       "verdite": 80
     },
@@ -92,39 +138,15 @@
     "core": false,
     "onField": false,
     "health": 400,
-    "levelBoost": 1.3,
     "trains": false,
     "art": {
       "default": {
         "sprite": {
-          "image": "assets/sprites/examples/generator.png",
-          "frames": [
-            [0, 0, 128, 128],
-            [128, 0, 128, 128],
-            [256, 0, 128, 128],
-            [384, 0, 128, 128],
-            [512, 0, 128, 128],
-            [640, 0, 128, 128],
-            [768, 0, 128, 128],
-            [896, 0, 128, 128]
-          ],
-          "anims": {
-            "idle": {
-              "frames": [0, 1, 2, 3, 4, 5, 6, 7],
-              "frameRate": 12,
-              "loop": true
-            }
-          },
+          "image": "assets/custom/buildings-generator-default-sheet.png?v=mx24beyi",
+          "frames": [],
+          "anims": {},
           "scale": 1,
-          "offsetY": 0,
-          "grid": {
-            "frameWidth": 128,
-            "frameHeight": 128,
-            "offsetX": 0,
-            "offsetY": 0,
-            "gapX": 0,
-            "gapY": 0
-          }
+          "offsetY": -0.03
         },
         "icon": "assets/custom/buildings-generator-default-icon.png?v=mx1ysgxx"
       }
@@ -136,13 +158,32 @@
     "bonus": {
       "from": "battery",
       "pct": 30
-    }
+    },
+    "upgradeRules": [
+      {
+        "from": 2,
+        "to": 15,
+        "costs": {}
+      }
+    ],
+    "statRules": [
+      {
+        "from": 2,
+        "to": 15,
+        "stats": {
+          "health": "start * 1.3 ^ (L - 1)",
+          "production": "start * 1.3 ^ (L - 1)"
+        }
+      }
+    ]
   },
   "refinery": {
     "name": "Refinery",
     "desc": "Produces Credits. +35% per adjacent Generator.",
     "color": "#9aa7b4",
-    "factions": [],
+    "factions": [
+      "paragon"
+    ],
     "cost": {
       "verdite": 120,
       "power": 60
@@ -154,7 +195,6 @@
     "core": false,
     "onField": false,
     "health": 400,
-    "levelBoost": 1.3,
     "trains": false,
     "art": {},
     "produces": {
@@ -164,13 +204,25 @@
     "bonus": {
       "from": "generator",
       "pct": 35
-    }
+    },
+    "statRules": [
+      {
+        "from": 2,
+        "to": 15,
+        "stats": {
+          "health": "start * 1.3 ^ (L - 1)",
+          "production": "start * 1.3 ^ (L - 1)"
+        }
+      }
+    ]
   },
   "vault": {
     "name": "Crystal Vault",
     "desc": "Raises Verdite & Azurite storage. Boosts adjacent Extractors.",
     "color": "#55b08a",
-    "factions": [],
+    "factions": [
+      "paragon"
+    ],
     "cost": {
       "verdite": 100,
       "power": 40
@@ -182,7 +234,6 @@
     "core": false,
     "onField": false,
     "health": 400,
-    "levelBoost": 1.3,
     "trains": false,
     "art": {
       "default": {
@@ -208,13 +259,25 @@
     },
     "storage": {
       "crystal": 1500
-    }
+    },
+    "statRules": [
+      {
+        "from": 2,
+        "to": 15,
+        "stats": {
+          "health": "start * 1.3 ^ (L - 1)",
+          "crystal": "start * 1.3 ^ (L - 1)"
+        }
+      }
+    ]
   },
   "battery": {
     "name": "Battery Bank",
     "desc": "Raises Power storage. Boosts adjacent Generators.",
     "color": "#d6c25a",
-    "factions": [],
+    "factions": [
+      "paragon"
+    ],
     "cost": {
       "verdite": 100,
       "power": 40
@@ -226,13 +289,22 @@
     "core": false,
     "onField": false,
     "health": 400,
-    "levelBoost": 1.3,
     "trains": false,
     "art": {
       "paragon": {
         "icon": "assets/icons/paragon/battery.png",
         "sprite": {
           "image": "assets/sprites/buildings/paragon/game/BatteryPlantParagon-320.png",
+          "frames": [],
+          "anims": {},
+          "scale": 0.9,
+          "offsetY": -0.06
+        }
+      },
+      "default": {
+        "icon": "assets/custom/buildings-battery-default-icon.png?v=mx4edzp7",
+        "sprite": {
+          "image": "assets/custom/buildings-battery-default-sheet.png?v=mx4ed9cu",
           "frames": [],
           "anims": {},
           "scale": 1.15,
@@ -242,13 +314,35 @@
     },
     "storage": {
       "power": 1500
-    }
+    },
+    "upgradeRules": [
+      {
+        "from": 1,
+        "to": 1,
+        "costs": {
+          "verdite": "0",
+          "power": "0"
+        }
+      }
+    ],
+    "statRules": [
+      {
+        "from": 2,
+        "to": 15,
+        "stats": {
+          "health": "start * 1.3 ^ (L - 1)",
+          "power": "start * 1.3 ^ (L - 1)"
+        }
+      }
+    ]
   },
   "barracks": {
     "name": "Barracks",
     "desc": "Trains infantry and adds army supply. Higher levels make infantry stronger.",
     "color": "#7d8f5a",
-    "factions": [],
+    "factions": [
+      "paragon"
+    ],
     "cost": {
       "verdite": 200,
       "power": 100
@@ -260,7 +354,6 @@
     "core": false,
     "onField": false,
     "health": 600,
-    "levelBoost": 1.3,
     "trains": true,
     "art": {
       "paragon": {
@@ -277,13 +370,24 @@
     "supply": {
       "base": 4,
       "perLevel": 2
-    }
+    },
+    "statRules": [
+      {
+        "from": 2,
+        "to": 15,
+        "stats": {
+          "health": "start * 1.3 ^ (L - 1)"
+        }
+      }
+    ]
   },
   "vehiclebay": {
     "name": "Vehicle Bay",
     "desc": "Builds vehicles and adds army supply. Higher levels make vehicles stronger.",
     "color": "#6d7f99",
-    "factions": [],
+    "factions": [
+      "paragon"
+    ],
     "cost": {
       "verdite": 350,
       "power": 200
@@ -300,7 +404,6 @@
     "core": false,
     "onField": false,
     "health": 700,
-    "levelBoost": 1.3,
     "trains": true,
     "art": {
       "paragon": {
@@ -317,6 +420,44 @@
     "supply": {
       "base": 3,
       "perLevel": 2
-    }
+    },
+    "statRules": [
+      {
+        "from": 2,
+        "to": 15,
+        "stats": {
+          "health": "start * 1.3 ^ (L - 1)"
+        }
+      }
+    ]
+  },
+  "newBuilding": {
+    "name": "New Building",
+    "desc": "",
+    "color": "#8fa3b8",
+    "factions": [
+      "paragon"
+    ],
+    "cost": {
+      "verdite": 100
+    },
+    "costGrowth": 1.5,
+    "maxLevel": 15,
+    "hubCap": true,
+    "requires": [],
+    "core": false,
+    "onField": false,
+    "health": 500,
+    "trains": true,
+    "art": {},
+    "statRules": [
+      {
+        "from": 2,
+        "to": 15,
+        "stats": {
+          "health": "start * 1.3 ^ (L - 1)"
+        }
+      }
+    ]
   }
 }

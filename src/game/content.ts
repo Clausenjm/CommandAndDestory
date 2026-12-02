@@ -1,14 +1,17 @@
 // Game content that lives in data files instead of code, so it can be edited on the Dev page:
 //   public/data/units.json   every player and enemy unit (stats, portrait, sprite sheet + animations)
+//   public/data/defences.json defence buildings (turrets, walls) for both sides, placed in defence grids
 //   public/data/bases.json   hand-made Axiom bases
 //   public/data/buildings.json  every player building (cost, production, requirements, art)
 //   public/data/resources.json  resource names, colours, icons and crystal field art
+//   public/data/combat.json     the damage formula and strong / weak modifiers
 // While `npm run dev` runs, the Dev page saves straight into these files (and uploads images to
 // public/assets/custom/). On a built copy of the game it can only download the files instead.
 import type { CampBuildingKind, FieldType } from './data';
-import { UnitId, UnitStats, rawUnits, setUnits } from './units';
+import { UnitId, UnitStats, rawDefences, rawUnits, setDefences, setUnits } from './units';
 import { BuildingDef, rawBuildings, setBuildings } from './buildings';
 import { ResourceDef, Res, rawResources, setResources } from './data';
+import { CombatSettings, rawCombat, setCombat } from './combat';
 
 export interface BaseTemplate {
     id: string;
@@ -18,7 +21,15 @@ export interface BaseTemplate {
     maxLevel: number;
     buildings: { kind: CampBuildingKind; col: number; row: number }[];
     fields: { type: FieldType; col: number; row: number }[];
+    /** Defenders and defence buildings (both are unit ids; defence buildings come from defences.json). */
     squads: { kind: UnitId; col: number; row: number }[];
+    /** How many columns (lanes) the base is wide, 3–9. Missing = 9. */
+    cols?: number;
+    /**
+     * Fog of war, one string per row ('#' = hidden until scouted, '.' = visible).
+     * Missing = the base half (rows above the battlefield) is hidden. [] = no fog.
+     */
+    fog?: string[];
 }
 
 let bases: BaseTemplate[] = [];
@@ -35,10 +46,13 @@ export async function loadContent() {
         if (!r.ok) throw new Error(`${file}: ${r.status}`);
         return r.json();
     };
-    const [units, b, buildings, res] = await Promise.all([
+    const [units, b, buildings, res, defences, combat] = await Promise.all([
         get('units.json'), get('bases.json').catch(() => []), get('buildings.json'), get('resources.json').catch(() => ({})),
+        get('defences.json').catch(() => ({})), get('combat.json').catch(() => ({})),
     ]);
+    setCombat(combat);
     setResources(res);
+    setDefences(defences);
     setUnits(units);
     setBuildings(buildings);
     setBaseTemplates(Array.isArray(b) ? b : []);
@@ -64,9 +78,15 @@ export function prettyJson(data: unknown) {
 }
 
 export function unitsJson() { return prettyJson(rawUnits()); }
+export function defencesJson() { return prettyJson(rawDefences()); }
 export function basesJson() { return prettyJson(bases); }
 export function buildingsJson() { return prettyJson(rawBuildings()); }
 export function resourcesJson() { return prettyJson(rawResources()); }
+export function combatJson() { return prettyJson(rawCombat()); }
+export async function saveCombat(data: Partial<CombatSettings>) {
+    setCombat(data);
+    if (await canSaveToProject()) await writeFile('public/data/combat.json', combatJson());
+}
 
 export async function saveResources(data: Partial<Record<Res, Partial<ResourceDef>>>) {
     setResources(data);
@@ -81,6 +101,10 @@ export async function saveBuildings(data: Record<string, Partial<BuildingDef>>) 
 export async function saveUnits(data: Record<UnitId, Partial<UnitStats>>) {
     setUnits(data);
     if (await canSaveToProject()) await writeFile('public/data/units.json', unitsJson());
+}
+export async function saveDefences(data: Record<UnitId, Partial<UnitStats>>) {
+    setDefences(data);
+    if (await canSaveToProject()) await writeFile('public/data/defences.json', defencesJson());
 }
 export async function saveBases(list: BaseTemplate[]) {
     setBaseTemplates(list);

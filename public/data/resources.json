@@ -1,17 +1,18 @@
 {
   "verdite": {
-    "name": "Verdite",
-    "color": "#5ee06a",
+    "name": "Nano Matter",
+    "color": "#dedede",
     "fieldSprite": {
-      "image": "assets/sprites/fields/verdite-256.png",
+      "image": "assets/custom/resources-verdite-field.png?v=mx2n2jq6",
       "frames": [],
       "anims": {},
       "scale": 1.05,
       "offsetY": 0
-    }
+    },
+    "icon": "assets/custom/resources-verdite-icon.png?v=mx3o8z48"
   },
   "azurite": {
-    "name": "Azurite",
+    "name": "Quantum Flux",
     "color": "#5fa8ff",
     "fieldSprite": {
       "image": "assets/sprites/fields/azurite.png",
@@ -19,14 +20,17 @@
       "anims": {},
       "scale": 1.05,
       "offsetY": 0
-    }
+    },
+    "icon": "assets/custom/resources-azurite-icon.png?v=mx3o8v0v"
   },
   "power": {
     "name": "Power",
-    "color": "#ffd84a"
+    "color": "#ffd84a",
+    "icon": "assets/custom/resources-power-icon.png?v=mx3o8srj"
   },
   "credits": {
-    "name": "Credits",
-    "color": "#e9eef5"
+    "name": "Requisition Tokens",
+    "color": "#e9eef5",
+    "icon": "assets/custom/resources-credits-icon.png?v=mx3o90yf"
   }
 }

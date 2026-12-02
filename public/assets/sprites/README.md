@@ -8,6 +8,63 @@
 > `public/data/bases.json` and uploaded pictures in `public/assets/custom/`. On a built copy of the game
 > Save downloads the JSON files instead; copy them into `public/data/`.
 >
+> **Units with separate parts** (a tank turret on its hull, a gun on a buggy): under the unit's battle sprite, use
+> **Extra parts**. Each part has its own picture or frames (it can come from the body's sheet), is dragged into place on
+> the body and gets a turning point. The usual choice is **Animation for each direction**: on the direction compass
+> (↖ ↑ ↗ ← → ↙ ↓ ↘) give each direction the frames that turn the part there (the last one is held while shooting, and it
+> plays backwards to turn back), plus optional "shoot" frames. A target in the next column uses the diagonal on that
+> side; a target straight ahead keeps the resting pose unless ↑ (or ↓ for defenders) has frames. Parts can also stay
+> still, rotate one picture, or pick from a full circle of angle frames. A unit can have several parts.
+> The body's own sheet can have "shoot" frames per direction too (the compass in its Cut frames window); they replace
+> the plain attack when shooting that way, which suits enemy soldiers firing ↙ / ↘.
+>
+> **Frames that jump around:** in Cut frames, open **Line up**. Each frame is drawn over a faded copy of the resting
+> frame; drag it (or use the arrow keys) until the parts that shouldn't move sit on top, or press **Auto line up all**.
+> For turrets, choose **a turning part**: put the yellow turning point on the turret ring (Set turning point / Find
+> middle), then **Every direction**. It works out how far each frame is turned and keeps the turning point in place.
+> The nudges are saved with the sheet (`offsets`) and used in battle. Auto-detect now cuts evenly spaced sheets as an
+> exact grid.
+>
+> **Defence buildings** (turrets, walls, bunkers) live in `public/data/defences.json`, edited on the Dev page's **Defences**
+> tab exactly like units (stats, sprite, extra parts such as a turret on its base). They can only go in a defence grid:
+> the player's **Defence** tab (4 rows in front of the base) or the battlefield half of an enemy base. Damage 0 = a wall.
+> Player units can be set to "Placed in: Attack waves / Defence grid / Both".
+>
+> **How units meet each other** (unit editor): **This is** gives a unit kinds (tags) like infantry, vehicle, wall.
+> **Blocked by** = it stops in front of those and has to destroy them. **Drives over** = it rolls over those without
+> stopping and damages each once. **Shoots first** = it stops to kill those first, even in the next column. Lists take
+> tags or single units. **Sight** = how many tiles of fog it uncovers.
+> **Strong against / Weak against** = kinds or single units it deals more (×1.5) or less (×0.8) damage to; a single unit beats a kind.
+> **Combat tab:** the damage formula for every shot (D damage stat, H health 1–100, X shooter level, Y target level,
+> S strong/weak, W supply weight), plus the strong / weak values. Saved in public/data/combat.json.
+> **Shot reveal** = tiles of fog it uncovers around whatever it shoots (0 = just that tile).
+> Squads that run out of ammo (and have nothing to drive over) wait where they are and a dropship flies them out.
+>
+> **Upgrade costs** (Buildings tab): cost × growth sets the curve; **+ Custom level** fixes one level by hand and
+> **+ Formula for a level range** changes a range, e.g. `+100`, `-10%`, `*1.5`, `L * 300`, `prev + 150`,
+> `base * 1.1 ^ n`, `if(L >= 10, base * 2, base)`, `0` (remove). A later rule wins. Press "Formula help" for the list.
+>
+> **Enemy bases:** set **Columns (lanes)** (3–30). Narrower than 9: your formation's middle columns attack down them.
+> Wider than 9: the designer grid and the battle scroll sideways, and the player picks which 9 columns to attack on the
+> attack setup screen (◀ ▶ / slider). Paint **fog of
+> war**. Fog only covers the battlefield (set `BASE_FOG` in battle.ts to allow it over the base): foggy squares are shaded (the map still shows, like StarCraft II) and enemies in them show as red targets until your troops come within their sight or shoot at them; what they uncover stays visible.
+> Destroying every **Axiom Command Center** in a base wins the battle and destroys everything else in it (`HQ_KIND` in battle.ts).
+>
+> **Unit levels** (unit editor → Upgrades): max level, strength per level, level-2 cost × growth, plus custom levels
+> and formulas like buildings. **Buildings needed to upgrade**: any number of rows "building at level X for unit levels
+> from–to"; X can be a formula (`L`, `L + 2`, `ceil(L / 2)`). Every placed squad / defence piece has its own level: it starts at 1 and the player clicks it in the
+> Army / Defence grid (or attack setup) to upgrade just that one.
+>
+> **Range:** a unit shoots up to its range in tiles, and into as many columns to each side as its range rounded down
+> (at least 1): 2.5 → 2 columns, 3 → 3. **Stats per level** (Upgrades) changes range, armor, ammo, etc. per level or
+> level range with numbers or formulas (`+0.5`, `start + 0.5 * (L - 1)`, `if(L >= 5, 3, base)`).
+> Buildings have the same **Stats per level** (building editor): health, production per minute, crystal / power
+> storage and supply. Without a rule a stat stays at its level-1 value; growth is a formula rule such as
+> `start * 1.3 ^ (L - 1)` (+30% a level). The old "× per level" (levelBoost) is turned into that rule when loaded.
+>
+> **Portraits:** "Make from sprite…" lets you pick any frame of the body's sheet, include the extra parts (resting or
+> aiming a direction), zoom and drag to frame it, and saves the picture as the portrait.
+>
 > This manifest is still used for Axiom camp buildings, the harvester drone and world-map icons.
 
 Anything listed in `manifest.json` is drawn as an (animated) sprite.

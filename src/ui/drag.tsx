@@ -7,6 +7,7 @@ export interface DragState {
     x: number; y: number; over: number; // pointer position and the slot under it
     moved: boolean; // true once it is being dragged
     armed?: boolean; // picked up by a click: the next click on a slot drops it
+    click?: () => void; // a plain click calls this instead of picking it up
 }
 
 let state: DragState | null = null;
@@ -31,6 +32,7 @@ function finish(x: number, y: number) {
     const slot = slotAt(x, y);
     if (slot >= 0 && (state.moved || state.armed)) { const d = state.data; state = null; emit(); onDrop(slot, d); return; }
     if (state.moved) { state = null; emit(); return; } // dragged and released outside a slot: cancel
+    if (state.click && !state.armed) { const f = state.click; state = null; emit(); f(); return; }
     // a plain click keeps it "picked up"; the next click on a slot drops it
     state = { ...state, armed: true };
 }
@@ -45,7 +47,7 @@ window.addEventListener('pointerup', e => finish(e.clientX, e.clientY));
 window.addEventListener('keydown', e => { if (e.key === 'Escape' && state) { state = null; emit(); } });
 
 /** Start dragging `data` from a pointerdown. Clicking the same thing again puts it down. */
-export function startDrag(e: React.PointerEvent, data: string, label: string, img?: string) {
+export function startDrag(e: React.PointerEvent, data: string, label: string, img?: string, click?: () => void) {
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
@@ -53,7 +55,7 @@ export function startDrag(e: React.PointerEvent, data: string, label: string, im
         if (state.data === data) { state = null; emit(); }
         return;
     }
-    state = { data, label, img, x: e.clientX, y: e.clientY, over: -1, moved: false };
+    state = { data, label, img, x: e.clientX, y: e.clientY, over: -1, moved: false, click };
     emit();
 }
 
