@@ -2,19 +2,26 @@
 // without touching code. Changes apply to the running game at once; "Save" writes
 // public/data/units.json and public/data/bases.json (needs `npm run dev`; otherwise it downloads them).
 import { useEffect, useRef, useState } from 'react';
-import { CAMP_BUILDINGS, CampBuildingKind, FIELD_TYPES, FieldType, RES_IDS, RES_INFO, Res, ResourceDef, rawResources, setResources } from '../game/data';
-import { BASE_ROWS, FIELD_W, TOTAL_ROWS } from '../game/battle';
+import { CAMP_BUILDINGS, CampBuildingKind, Cost, FIELD_TYPES, FieldType, RES_IDS, RES_INFO, Res, ResourceDef, rawResources, setResources } from '../game/data';
+import { BASE_FOG, BASE_ROWS, FIELD_W, MAX_COLS, MIN_COLS, TOTAL_ROWS, campCols, defaultFog, fogAt } from '../game/battle';
 import {
-    BaseTemplate, baseTemplates, basesJson, buildingsJson, canSaveToProject, download, resourcesJson, saveBases, saveBuildings, saveResources, saveUnits,
-    setBaseTemplates, unitsJson, uploadImage,
+    BaseTemplate, baseTemplates, basesJson, buildingsJson, canSaveToProject, defencesJson, download, resourcesJson, saveBases, saveBuildings, saveDefences,
+    saveResources, saveUnits, setBaseTemplates, unitsJson, uploadImage, combatJson, saveCombat,
 } from '../game/content';
+import { CombatSettings, DAMAGE_VARS, DEFAULT_COMBAT, combat, matchup, matchupName, rawCombat, setCombat, shotDamage } from '../game/combat';
+import { compile } from '../game/formula';
 import {
-    ART_SETS, ART_SET_NAME, ArtSetId, BUILDINGS, BuildingArt, BuildingDef, DEFAULT_BUILDING, buildingCost, rawBuildings, setBuildings, trainingBuildings,
+    ART_SETS, ART_SET_NAME, ArtSetId, BUILDINGS, BuildingArt, BuildingDef, DEFAULT_BUILDING, RULE_VARS, UpgradeRule, costTable, rawBuildings, setBuildings,
+    BUILDING_STATS, BUILDING_STAT_LABEL, BuildingStat, BuildingStatRule, buildingStatTable,
+    trainingBuildings,
 } from '../game/buildings';
 import {
-    ANIM_NAMES, AnimName, DEFAULT_LAYER, DEFAULT_UNIT, DIRS, DIR_ARROW, DIR_LABEL, DirAnimator, DirName, EDITABLE_STATS, SCALING_STATS, SheetAnimName,
-    SpriteLayer, SpriteSheet, UnitSprite, UnitStats, dirsWith, pickDir, rawUnits, setUnits, turnFrameIndex, unitStats,
+    ANIM_NAMES, AnimName, BUILDING_TAG, DEFAULT_DEFENCE, DEFAULT_LAYER, DEFAULT_UNIT, DIRS, DIR_ARROW, DIR_LABEL, DirAnimator, DirName, EDITABLE_STATS,
+    SCALING_STATS, SheetAnimName, SpriteLayer, SpriteSheet, UnitSprite, UnitStats, allTags, defenceIds, dirsWith, enemyUnits, isDefence, pickDir,
+    rawDefences, rawUnits, setDefences, setUnits, turnFrameIndex, unitIds, unitStats,
+    REQ_VARS, UnitUpgradeReq, unitLevelReqs, LEVEL_STATS, LevelStat, STAT_RULE_VARS, StatRule, reachCols, unitStatTable,
 } from '../game/units';
+import { formulaError } from '../game/formula';
 import { currentGame } from '../game/main';
 import { reloadContentSprites } from '../game/sprites';
 import { store } from '../game/store';
@@ -67,6 +74,8 @@ let unitsDirty = false;
 let basesDirty = false;
 let buildingsDirty = false;
 let resourcesDirty = false;
+let combatDirty = false;
+let defencesDirty = false;
 /** Playable factions' rosters (art set ids). */
 const PLAYER_FACTIONS: { id: string; name: string }[] = [{ id: 'paragon', name: 'Paragon' }, { id: 'ascendancy', name: 'Ascendancy' }];
 
@@ -196,7 +205,7 @@ function pickFile(accept: string): Promise<File | null> {
 
 // ---------------------------------------------------------------- page
 export function DevPage() {
-    const [tab, setTab] = useState<'units' | 'buildings' | 'resources' | 'bases'>('units');
+    const [tab, setTab] = useState<'units' | 'defences' | 'buildings' | 'resources' | 'bases' | 'combat'>('units');
     const [canSave, setCanSave] = useState<boolean | null>(null);
     const [msg, setMsg] = useState('');
     const [, force] = useState(0);
@@ -210,29 +219,35 @@ export function DevPage() {
                 if (basesDirty) await saveBases(baseTemplates());
                 if (buildingsDirty) await saveBuildings(rawBuildings());
                 if (resourcesDirty) await saveResources(rawResources());
-                unitsDirty = basesDirty = buildingsDirty = resourcesDirty = false;
+                if (defencesDirty) await saveDefences(rawDefences());
+                if (combatDirty) await saveCombat(rawCombat());
+                unitsDirty = basesDirty = buildingsDirty = resourcesDirty = defencesDirty = combatDirty = false;
                 flash('Saved to public/data/');
             } else {
                 download('units.json', unitsJson());
                 download('bases.json', basesJson());
                 download('buildings.json', buildingsJson());
                 download('resources.json', resourcesJson());
-                unitsDirty = basesDirty = buildingsDirty = resourcesDirty = false;
+                download('defences.json', defencesJson());
+                download('combat.json', combatJson());
+                unitsDirty = basesDirty = buildingsDirty = resourcesDirty = defencesDirty = combatDirty = false;
                 flash('Downloaded – put the files in public/data/');
             }
         } catch (e) { flash('Save failed: ' + String(e)); }
         force(n => n + 1);
     };
-    const dirty = unitsDirty || basesDirty || buildingsDirty || resourcesDirty;
+    const dirty = unitsDirty || basesDirty || buildingsDirty || resourcesDirty || defencesDirty || combatDirty;
     return (
         <div className="dev-page">
             <div className="dev-head panel">
                 <div className="h2" style={{ margin: 0 }}>Dev tools</div>
                 <div className="tabs dev-tabs">
                     <button className={`tab ${tab === 'units' ? 'active' : ''}`} onClick={() => setTab('units')}>Units &amp; sprites</button>
+                    <button className={`tab ${tab === 'defences' ? 'active' : ''}`} onClick={() => setTab('defences')}>Defences</button>
                     <button className={`tab ${tab === 'buildings' ? 'active' : ''}`} onClick={() => setTab('buildings')}>Buildings</button>
                     <button className={`tab ${tab === 'resources' ? 'active' : ''}`} onClick={() => setTab('resources')}>Resources</button>
                     <button className={`tab ${tab === 'bases' ? 'active' : ''}`} onClick={() => setTab('bases')}>Enemy bases</button>
+                    <button className={`tab ${tab === 'combat' ? 'active' : ''}`} onClick={() => setTab('combat')}>Combat</button>
                 </div>
                 <div className="dev-status tiny muted">
                     {msg || (canSave === null ? '' : canSave
@@ -242,17 +257,21 @@ export function DevPage() {
                 <button className={`btn ${dirty ? 'primary' : ''}`} onClick={save}>{canSave === false ? 'Download files' : 'Save'}</button>
                 <button className="btn" onClick={() => store.setUi({ devOpen: false })}>Close</button>
             </div>
-            {tab === 'units' && <UnitsTab onChange={() => { unitsDirty = true; force(n => n + 1); }} />}
+            {tab === 'units' && <UnitsTab key="units" category="unit" onChange={() => { unitsDirty = true; force(n => n + 1); }} />}
+            {tab === 'defences' && <UnitsTab key="defences" category="defence" onChange={() => { defencesDirty = true; force(n => n + 1); }} />}
             {tab === 'buildings' && <BuildingsTab onChange={() => { buildingsDirty = true; force(n => n + 1); }} />}
             {tab === 'resources' && <ResourcesTab onChange={() => { resourcesDirty = true; force(n => n + 1); }} />}
             {tab === 'bases' && <BasesTab onChange={() => { basesDirty = true; force(n => n + 1); }} />}
+            {tab === 'combat' && <CombatTab onChange={() => { combatDirty = true; force(n => n + 1); }} />}
         </div>
     );
 }
 
 // ---------------------------------------------------------------- units
-function UnitsTab({ onChange }: { onChange: () => void }) {
-    const units = rawUnits() as RawUnits;
+function UnitsTab({ onChange, category }: { onChange: () => void; category: 'unit' | 'defence' }) {
+    const isDef = category === 'defence';
+    const units = (isDef ? rawDefences() : rawUnits()) as RawUnits;
+    const setData = isDef ? setDefences : setUnits;
     const ids = Object.keys(units).filter(k => !k.startsWith('_'));
     const [sel, setSel] = useState<string>(ids[0] ?? '');
     const [cutting, setCutting] = useState(false);
@@ -260,15 +279,19 @@ function UnitsTab({ onChange }: { onChange: () => void }) {
     const [portraitOpen, setPortraitOpen] = useState(false);
 
     const commit = (next: RawUnits, spriteChanged = false) => {
-        setUnits(next);
+        setData(next);
         if (spriteChanged) refreshArt();
         store.notify();
         onChange();
     };
     const add = (side: 'player' | 'enemy', faction = 'paragon') => {
-        const name = side === 'player' ? `New ${faction === 'ascendancy' ? 'Ascendancy' : 'Paragon'} Unit` : 'New Enemy';
-        const id = slug(name, units);
-        const u: Partial<UnitStats> = { ...structuredClone(DEFAULT_UNIT), name, side, faction, building: trainingBuildings()[0] ?? 'barracks', art: undefined };
+        const fname = faction === 'ascendancy' ? 'Ascendancy' : 'Paragon';
+        const name = isDef ? (side === 'player' ? `New ${fname} Turret` : 'New Axiom Turret') : side === 'player' ? `New ${fname} Unit` : 'New Enemy';
+        const id = slug(name, { ...rawUnits(), ...rawDefences() }); // ids are shared by units and defences
+        const u: Partial<UnitStats> = isDef
+            ? { ...structuredClone(DEFAULT_DEFENCE), name, side, faction }
+            : { ...structuredClone(DEFAULT_UNIT), name, side, faction, building: trainingBuildings()[0] ?? 'barracks' };
+        delete u.category;
         if (side === 'enemy') { u.cost = {}; u.supply = 0; }
         delete u.art;
         commit({ ...units, [id]: u });
@@ -279,8 +302,10 @@ function UnitsTab({ onChange }: { onChange: () => void }) {
     return (
         <div className="dev-body">
             <div className="dev-list panel">
-                {[...PLAYER_FACTIONS.map(f => ({ key: f.id, title: `${f.name} roster`, side: 'player' as const, faction: f.id })),
-                    { key: 'enemy', title: 'Enemy roster (Axiom)', side: 'enemy' as const, faction: 'paragon' }].map(g => (
+                {isDef && <div className="tiny muted" style={{ marginBottom: 6 }}>Turrets, walls and bunkers. They only go in a defence grid: your
+                    base's Defence tab, or the battlefield of an enemy base.</div>}
+                {[...PLAYER_FACTIONS.map(f => ({ key: f.id, title: `${f.name} ${isDef ? 'defences' : 'roster'}`, side: 'player' as const, faction: f.id })),
+                    { key: 'enemy', title: isDef ? 'Enemy defences (Axiom)' : 'Enemy roster (Axiom)', side: 'enemy' as const, faction: 'paragon' }].map(g => (
                     <div key={g.key}>
                         <div className="h3">{g.title}</div>
                         {ids.filter(id => g.side === 'enemy' ? units[id].side === 'enemy'
@@ -290,12 +315,13 @@ function UnitsTab({ onChange }: { onChange: () => void }) {
                                 <span>{units[id].name ?? id}</span>
                             </div>
                         ))}
-                        <button className="btn wide" onClick={() => add(g.side, g.faction)}>+ Add {g.side === 'enemy' ? 'enemy unit' : `${g.title.split(' ')[0]} unit`}</button>
+                        <button className="btn wide" onClick={() => add(g.side, g.faction)}>+ Add {isDef ? (g.side === 'enemy' ? 'enemy defence' : `${g.title.split(' ')[0]} defence`)
+                            : g.side === 'enemy' ? 'enemy unit' : `${g.title.split(' ')[0]} unit`}</button>
                     </div>
                 ))}
             </div>
             {u ? <UnitEditor key={sel} id={sel} units={units} commit={commit} setSel={setSel} openCutter={() => setCutting(true)} openLayer={setLayerEdit} openPortrait={() => setPortraitOpen(true)} />
-                : <div className="dev-main panel muted">Add a unit to get started.</div>}
+                : <div className="dev-main panel muted">{isDef ? 'Add a defence building to get started.' : 'Add a unit to get started.'}</div>}
             {cutting && u && (
                 <SpriteCutter title={unitStats(sel).name} sprite={u.sprite} dirKinds={['fire']} startDir={unitStats(sel).side === 'enemy' ? 'downLeft' : 'upLeft'}
                     onClose={() => setCutting(false)}
@@ -327,10 +353,12 @@ function UnitEditor({ id, units, commit, setSel, openCutter, openLayer, openPort
     const [anim, setAnim] = useState<AnimName>('idle');
     const set = (patch: Partial<UnitStats>, spriteChanged = false) => commit({ ...units, [id]: { ...u, ...patch } }, spriteChanged);
     const isPlayer = full.side === 'player';
+    const isDef = full.category === 'defence';
+    const what = isDef ? 'defence' : 'unit';
 
     const remove = () => {
         const used = baseTemplates().filter(b => b.squads.some(q => q.kind === id)).length;
-        if (!confirm(`Delete ${full.name}?${used ? `\nIt is used in ${used} hand-made base(s); those squads will be removed.` : ''}`)) return;
+        if (!confirm(`Delete ${full.name}?${used ? `\nIt is used in ${used} hand-made base(s); it will be removed from them.` : ''}`)) return;
         const next = { ...units };
         delete next[id];
         if (used) {
@@ -341,7 +369,7 @@ function UnitEditor({ id, units, commit, setSel, openCutter, openLayer, openPort
         setSel(Object.keys(next)[0] ?? '');
     };
     const duplicate = () => {
-        const nid = slug(full.name + ' copy', units);
+        const nid = slug(full.name + ' copy', { ...rawUnits(), ...rawDefences() });
         commit({ ...units, [nid]: { ...structuredClone(u), name: full.name + ' (copy)' } });
         setSel(nid);
     };
@@ -371,8 +399,8 @@ function UnitEditor({ id, units, commit, setSel, openCutter, openLayer, openPort
                 <label className="dev-field"><span>Side</span>
                     <select value={full.side === 'enemy' ? 'enemy' : full.faction}
                         onChange={e => set(e.target.value === 'enemy' ? { side: 'enemy' } : { side: 'player', faction: e.target.value })}>
-                        {PLAYER_FACTIONS.map(f => <option key={f.id} value={f.id}>{f.name} (recruitable)</option>)}
-                        <option value="enemy">Enemy / Axiom (defends bases)</option>
+                        {PLAYER_FACTIONS.map(f => <option key={f.id} value={f.id}>{f.name} ({isDef ? 'player defence' : 'recruitable'})</option>)}
+                        <option value="enemy">Enemy / Axiom ({isDef ? 'in enemy bases' : 'defends bases'})</option>
                     </select></label>
                 <button className="btn" onClick={duplicate}>Duplicate</button>
                 <button className="btn danger" onClick={remove}>Delete</button>
@@ -385,15 +413,19 @@ function UnitEditor({ id, units, commit, setSel, openCutter, openLayer, openPort
                 <div>
                     <div className="h3">Stats</div>
                     <div className="dev-grid">
-                        {EDITABLE_STATS.map(k => (
-                            <Num key={k} label={STAT_LABEL[k]} value={full[k]} step={k === 'fireRate' || k === 'moveSpeed' || k === 'range' ? 0.1 : 1}
+                        {EDITABLE_STATS.filter(k => !isDef || (k !== 'moveSpeed' && k !== 'squadSize')).map(k => (
+                            <Num key={k} label={isDef && k === 'health' ? 'Health' : STAT_LABEL[k]} value={full[k]} step={k === 'fireRate' || k === 'moveSpeed' ? 0.1 : k === 'range' ? 0.5 : 1}
+                                hint={k === 'range' ? `How far it shoots, in tiles. It can shoot into ${reachCols(full.range)} column${reachCols(full.range) > 1 ? 's' : ''} to each side (range rounded down, at least 1). Change it per level under Upgrades.` : undefined}
                                 onChange={v => set({ [k]: v })} />
                         ))}
                     </div>
+                    {isDef && <div className="tiny muted">Damage 0 = a wall: it doesn't shoot, it just blocks. Ammo 999 = never runs out.</div>}
+                    <RulesEditor id={id} full={full} set={set} />
                     <div className="h3">Effect of lost health</div>
-                    <div className="tiny muted">0 = not affected · 1 = drops in step with health.</div>
+                    <div className="tiny muted">0 = not affected · 1 = drops in step with health. Damage follows the damage formula
+                        (H, on the Combat tab) instead.</div>
                     <div className="dev-grid">
-                        {SCALING_STATS.map(k => {
+                        {SCALING_STATS.filter(k => k !== 'damage').map(k => {
                             const v = full.healthEffect[k] ?? 0;
                             return (
                                 <label key={k} className="dev-field">
@@ -405,25 +437,34 @@ function UnitEditor({ id, units, commit, setSel, openCutter, openLayer, openPort
                         })}
                     </div>
                     {isPlayer ? <>
-                        <div className="h3">Recruiting</div>
+                        <div className="h3">{isDef ? 'Building it' : 'Recruiting'}</div>
                         <div className="dev-grid">
                             {RES_KEYS.map(r => (
                                 <Num key={r} label={`Cost: ${RES_INFO[r].name}`} value={full.cost[r] ?? 0}
                                     onChange={v => { const cost = { ...full.cost, [r]: v }; if (!v) delete cost[r]; set({ cost }); }} />
                             ))}
-                            <Num label="Supply used" value={full.supply} onChange={v => set({ supply: v })} />
-                            <label className="dev-field"><span>Trained at</span>
+                            {!isDef && <Num label="Supply used (army only)" value={full.supply} onChange={v => set({ supply: v })} />}
+                            {!isDef && <label className="dev-field"><span>Placed in</span>
+                                <select value={full.useIn} onChange={e => set({ useIn: e.target.value as UnitStats['useIn'] })}>
+                                    <option value="army">Attack waves (Army)</option>
+                                    <option value="defence">Defence grid only</option>
+                                    <option value="both">Both</option>
+                                </select></label>}
+                            <label className="dev-field"><span>{isDef ? 'Needs building' : 'Trained at'}</span>
                                 <select value={full.building} onChange={e => set({ building: e.target.value })}>
-                                    {trainingBuildings().map(k => <option key={k} value={k}>{BUILDINGS[k].name}</option>)}
-                                    {!BUILDINGS[full.building]?.trains && <option value={full.building}>{full.building} (can't train)</option>}
+                                    {isDef && <option value="">Nothing needed</option>}
+                                    {(isDef ? Object.keys(BUILDINGS) : trainingBuildings()).map(k => <option key={k} value={k}>{BUILDINGS[k].name}</option>)}
+                                    {full.building && !BUILDINGS[full.building]?.trains && !isDef && <option value={full.building}>{full.building} (can't train)</option>}
                                 </select></label>
-                            <Num label="Building level needed" value={full.reqLevel} min={1} onChange={v => set({ reqLevel: v })} />
+                            {full.building && <Num label="Building level needed" value={full.reqLevel} min={1} onChange={v => set({ reqLevel: v })} />}
                         </div>
+                        <UnitUpgradesEditor full={full} set={set} />
                     </> : <>
                         <div className="h3">Enemy</div>
                         <div className="dev-grid">
                             <Num label="Appears from camp level" value={full.campLevel} min={1} hint="Random bases only. Hand-made bases use whatever you place."
                                 onChange={v => set({ campLevel: v })} />
+                            {isDef && <div className="tiny muted">Random bases get a few defence buildings every 3 levels.</div>}
                         </div>
                     </>}
                 </div>
@@ -458,7 +499,8 @@ function UnitEditor({ id, units, commit, setSel, openCutter, openLayer, openPort
                         <button className="btn primary" disabled={!full.sprite?.image} onClick={openCutter}>Cut frames &amp; animations…</button>
                     </div>
                     <div className="tiny muted" style={{ marginTop: 6 }}>
-                        Player units should face up the screen; enemy units face down. Transparent PNGs work best.
+                        Player {what}s should face up the screen; enemy {what}s face down. Transparent PNGs work best.
+                        {isDef && ' A turret can sit on its base as an extra part below.'}
                     </div>
                     <LayersPanel id={id} full={full} setLayers={layers => set({ layers: layers.length ? layers : undefined }, true)} openLayer={openLayer} setBusy={setBusy} />
                 </div>
@@ -467,6 +509,129 @@ function UnitEditor({ id, units, commit, setSel, openCutter, openLayer, openPort
     );
 }
 
+
+// ---------------------------------------------------------------- how units meet each other
+/** How a rule entry reads: a tag ("All infantry") or one unit by name. */
+function ruleLabel(x: string) {
+    if (unitIds().includes(x)) return unitStats(x).name;
+    return x === BUILDING_TAG ? 'Enemy base buildings' : `All "${x}"`;
+}
+
+/** A list of tags and units: kinds from a menu, specific units ticked in a checklist (as many as you like). */
+function RuleList({ label, help, value, onChange, tagsOnly = false, self, otherSide }: {
+    label: string; help: string; value: string[]; onChange: (v: string[]) => void; tagsOnly?: boolean;
+    /** the unit being edited (left out of the checklist) and the side it fights, listed first */
+    self?: string; otherSide?: 'player' | 'enemy';
+}) {
+    const [typed, setTyped] = useState('');
+    const [picking, setPicking] = useState(false);
+    const [find, setFind] = useState('');
+    const ids = unitIds();
+    const tags = allTags().filter(t => !value.includes(t));
+    const kinds = value.filter(x => !ids.includes(x)), picked = value.filter(x => ids.includes(x));
+    const addTag = (t: string) => { const v = t.trim().toLowerCase(); if (v && !value.includes(v)) onChange([...value, v]); setTyped(''); };
+    const toggle = (id: string) => onChange(value.includes(id) ? value.filter(y => y !== id) : [...value, id]);
+    const sides: ('player' | 'enemy')[] = otherSide === 'player' ? ['player', 'enemy'] : ['enemy', 'player'];
+    const q = find.trim().toLowerCase();
+    const groups = sides.flatMap(side => [false, true].map(def => ({
+        title: `${side === 'enemy' ? 'Enemy' : 'Player'} ${def ? 'defences' : 'units'}`,
+        ids: ids.filter(id => id !== self && unitStats(id).side === side && isDefence(id) === def
+            && (!q || unitStats(id).name.toLowerCase().includes(q) || id.toLowerCase().includes(q))),
+    }))).filter(g => g.ids.length);
+    const chip = (x: string) => (
+        <span key={x} className={`chip ${ids.includes(x) ? 'chip-unit' : ''}`}>{tagsOnly ? x : ruleLabel(x)}
+            <button title="Remove" onClick={() => onChange(value.filter(y => y !== x))}>✕</button></span>
+    );
+    return (
+        <div className="rule-list">
+            <div className="rule-head"><b>{label}</b> <span className="tiny muted">{help}</span></div>
+            <div className="chips">
+                {kinds.map(chip)}
+                {!tagsOnly && picked.length > 0 && <span className="tiny muted chips-sep">units:</span>}
+                {picked.map(chip)}
+                {!value.length && <span className="tiny muted">nothing</span>}
+            </div>
+            <div className="dev-row">
+                <select value="" onChange={e => { if (e.target.value) onChange([...value, e.target.value]); }}>
+                    <option value="">+ Add a kind…</option>
+                    {tags.map(t => <option key={t} value={t}>{tagsOnly ? t : ruleLabel(t)}</option>)}
+                </select>
+                <input className="tag-input" placeholder="new kind…" value={typed} onChange={e => setTyped(e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Enter') addTag(typed); }} />
+                <button className="btn" disabled={!typed.trim()} onClick={() => addTag(typed)}>Add</button>
+                {!tagsOnly && <button className={`btn ${picking ? 'active' : ''}`} onClick={() => setPicking(!picking)}>
+                    {picking ? 'Done' : `+ Specific units${picked.length ? ` (${picked.length})` : ''}…`}</button>}
+            </div>
+            {picking && (
+                <div className="unit-pick">
+                    <div className="dev-row">
+                        <input placeholder="Find a unit…" value={find} onChange={e => setFind(e.target.value)} />
+                        {picked.length > 0 && <button className="btn" onClick={() => onChange(kinds)}>Untick all</button>}
+                    </div>
+                    {groups.map(g => (
+                        <div key={g.title} className="unit-pick-group">
+                            <div className="tiny muted">{g.title}</div>
+                            {g.ids.map(id => (
+                                <label key={id} className={`unit-pick-row ${value.includes(id) ? 'on' : ''}`}>
+                                    <input type="checkbox" checked={value.includes(id)} onChange={() => toggle(id)} />
+                                    {unitStats(id).portrait && <img src={unitStats(id).portrait} alt="" />}
+                                    <span>{unitStats(id).name}</span>
+                                    <span className="tiny muted">{unitStats(id).tags.join(', ')}</span>
+                                </label>
+                            ))}
+                        </div>
+                    ))}
+                    {!groups.length && <div className="tiny muted">No units match.</div>}
+                </div>
+            )}
+        </div>
+    );
+}
+
+function RulesEditor({ id, full, set }: { id: string; full: UnitStats; set: (p: Partial<UnitStats>) => void }) {
+    const isDef = full.category === 'defence';
+    const foe = full.side === 'enemy' ? 'player' : 'enemy';
+    // who else names this unit, so it's easy to see the effect of its tags
+    const by = (k: 'blockedBy' | 'crushes' | 'focus') => unitIds().filter(o => o !== id && unitStats(o)[k].some(x => x === id || full.tags.includes(x)));
+    const blockers = by('blockedBy').filter(o => !by('crushes').includes(o)), crushers = by('crushes'), hunters = by('focus');
+    const names = (l: string[]) => l.slice(0, 4).map(o => unitStats(o).name).join(', ') + (l.length > 4 ? ` and ${l.length - 4} more` : '');
+    return (
+        <div className="rules">
+            <div className="h3">How it meets other units</div>
+            <RuleList label="This is" tagsOnly value={full.tags} onChange={v => set({ tags: v })}
+                help="Kinds other units' rules can name, e.g. infantry, vehicle, wall." />
+            {!isDef && <>
+                <RuleList label="Blocked by" value={full.blockedBy} onChange={v => set({ blockedBy: v })} self={id} otherSide={foe}
+                    help="Stops in front of these in its column and has to destroy them to get past (also your own squads ahead of it)." />
+                <RuleList label="Drives over" value={full.crushes} onChange={v => set({ crushes: v })} self={id} otherSide={foe}
+                    help="Doesn't stop for these: rolls straight over them and damages each one once." />
+                {full.crushes.length > 0 && <div className="dev-grid"><Num label="Run-over damage" value={full.crushDamage} onChange={v => set({ crushDamage: v })} /></div>}
+            </>}
+            <RuleList label="Shoots first" value={full.focus} onChange={v => set({ focus: v })} self={id} otherSide={foe}
+                help={isDef ? 'Targets these before anything else in reach.' : 'Stops to kill these before anything else in its reach, even in other columns.'} />
+            {full.damage > 0 && <>
+                <RuleList label="Strong against" value={full.strongVs} onChange={v => set({ strongVs: v })} self={id} otherSide={foe}
+                    help={`Deals ×${combat().strong} damage to these (S in the damage formula). Kinds or single units; a single unit beats a kind.`} />
+                <RuleList label="Weak against" value={full.weakVs} onChange={v => set({ weakVs: v })} self={id} otherSide={foe}
+                    help={`Deals ×${combat().weak} damage to these. Listed in both (same unit, or same kind) = normal damage.`} />
+            </>}
+            {!isDef && <div className="dev-grid">
+                <Num label="Sight (fog of war)" value={full.sight} min={0} hint="Tiles of fog it uncovers around itself. 1 = the 3×3 block around it."
+                    onChange={v => set({ sight: Math.max(0, Math.round(v)) })} />
+                {full.damage > 0 && <Num label="Shot reveal (fog of war)" value={full.shotReveal} min={0}
+                    hint="Tiles of fog it uncovers around whatever it shoots, so shooting into fog shows what's there. 0 = just the tile it hits, 1 = the 3×3 block around it."
+                    onChange={v => set({ shotReveal: Math.max(0, Math.round(v)) })} />}
+            </div>}
+            <div className="tiny muted">Anything not listed is passed through without stopping.
+                {(blockers.length + crushers.length + hunters.length) > 0 && <> Because of its kinds:
+                    {blockers.length > 0 && <> blocks {names(blockers)};</>}
+                    {crushers.length > 0 && <> gets driven over by {names(crushers)};</>}
+                    {hunters.length > 0 && <> is shot first by {names(hunters)}.</>}
+                </>}
+            </div>
+        </div>
+    );
+}
 
 // ---------------------------------------------------------------- sprite layers (turrets and other parts)
 type FrameRect = [number, number, number, number];
@@ -1829,7 +1994,6 @@ function BuildingEditor({ id, data, commit, setSel, openCutter, onUnitsChanged }
         onUnitsChanged();
     };
 
-    const levels = Array.from({ length: Math.min(def.maxLevel, 12) }, (_, i) => i + 1);
     const sp = art.sprite;
     return (
         <div className="dev-main panel">
@@ -1870,16 +2034,17 @@ function BuildingEditor({ id, data, commit, setSel, openCutter, onUnitsChanged }
                         ))}
                         <Num label="Cost × per level" value={def.costGrowth} step={0.05} hint="Each level costs this many times the one before"
                             onChange={v => set({ costGrowth: v })} />
-                        <Num label="Max level" value={def.maxLevel} min={1} onChange={v => set({ maxLevel: Math.max(1, v) })} />
+                        <Num label="Max level" value={def.maxLevel} min={1} onChange={v => {
+                            const maxLevel = Math.max(1, v);
+                            // rules that ran to the old max level keep running to the new one
+                            const stretch = <R extends { to: number }>(rs?: R[]) => rs?.map(r => (r.to === def.maxLevel ? { ...r, to: maxLevel } : r));
+                            set({ maxLevel, statRules: stretch(def.statRules) ?? def.statRules, upgradeRules: stretch(def.upgradeRules) ?? def.upgradeRules });
+                        }} />
                     </div>
                     {!def.core && <label className="check"><input type="checkbox" checked={def.hubCap} onChange={e => set({ hubCap: e.target.checked })} />
                         {' '}Can't be more than 2 levels above the Construction Hub</label>}
-                    <div className="cost-table tiny">
-                        {levels.map(l => (
-                            <div key={l}><b>Lv {l}</b> {RES_KEYS.filter(r => buildingCost(id, l)[r]).map(r => (
-                                <span key={r} style={{ color: RES_INFO[r].color }}> {buildingCost(id, l)[r]}</span>))}</div>
-                        ))}
-                    </div>
+                    <UpgradeEditor cost={def.cost} growth={def.costGrowth} rules={def.upgradeRules} max={def.maxLevel} first={1}
+                        setRules={r => set({ upgradeRules: r })} />
 
                     <div className="h3">Requirements</div>
                     <div className="tiny muted">Locked until these are built (at least this level).</div>
@@ -1898,10 +2063,8 @@ function BuildingEditor({ id, data, commit, setSel, openCutter, onUnitsChanged }
                     <div className="h3">Type</div>
                     <label className="check"><input type="checkbox" checked={def.onField} onChange={e => set({ onField: e.target.checked })} /> Built on a crystal field (shows harvester drones)</label>
                     <label className="check"><input type="checkbox" checked={def.core} onChange={e => set({ core: e.target.checked })} /> Core building (one per base, placed at the start, sets build slots)</label>
-                    <div className="dev-grid">
-                        <Num label="Health (level 1)" value={def.health} onChange={v => set({ health: v })} />
-                        <Num label="× per level (production, storage, health)" value={def.levelBoost} step={0.05} onChange={v => set({ levelBoost: v })} />
-                    </div>
+
+                    <BuildingStatsEditor def={def} set={set} />
                 </div>
 
                 <div>
@@ -1923,6 +2086,7 @@ function BuildingEditor({ id, data, commit, setSel, openCutter, onUnitsChanged }
                     </div>}
 
                     <div className="h3">Storage added (level 1)</div>
+                    <div className="tiny muted">Production, storage and supply at other levels: Stats per level.</div>
                     <div className="dev-grid">
                         <Num label="Crystal (Verdite & Azurite)" value={def.storage?.crystal ?? 0} onChange={v => set({ storage: { ...def.storage, crystal: v || undefined } })} />
                         <Num label="Power" value={def.storage?.power ?? 0} onChange={v => set({ storage: { ...def.storage, power: v || undefined } })} />
@@ -1980,6 +2144,230 @@ function BuildingEditor({ id, data, commit, setSel, openCutter, onUnitsChanged }
                     </div>
                 </div>
             </div>
+        </div>
+    );
+}
+
+// ---------------------------------------------------------------- building health / production / storage / supply by level
+const BUILDING_RULE_HELP: [string, string][] = [
+    ['1500', 'exactly 1500'],
+    ['+200 / +10%', 'add 200, or 10% more'],
+    ['prev + 250', 'the level before, plus 250'],
+    ['start * (1 + 0.5 * (L - 1))', '+50% of level 1 for each level'],
+    ['start * 1.4 ^ (L - 1)', '×1.4 per level'],
+    ['if(L >= 10, base * 2, base)', 'doubles from level 10'],
+];
+function BuildingStatsEditor({ def, set }: { def: BuildingDef; set: (p: Partial<BuildingDef>) => void }) {
+    const rules = def.statRules ?? [];
+    const max = Math.max(1, def.maxLevel);
+    const table = buildingStatTable(def, max);
+    const [help, setHelp] = useState(false);
+    const setRules = (r: BuildingStatRule[]) => set({ statRules: r }); // [] = no rules (undefined would bring back the old ×1.3)
+    const upd = (i: number, patch: Partial<BuildingStatRule>) => setRules(rules.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+    const moveRule = (i: number, d: -1 | 1) => {
+        const j = i + d; if (j < 0 || j >= rules.length) return;
+        const next = [...rules]; [next[i], next[j]] = [next[j], next[i]]; setRules(next);
+    };
+    // rules can set any stat; production needs something to make
+    const editable = BUILDING_STATS.filter(k => k !== 'production' || def.produces);
+    // the table only shows what this building has at some level
+    const cols = editable.filter(k => k === 'health' || table.some(r => r.stats[k] > 0));
+    const label = (k: BuildingStat) => k === 'production' && def.produces
+        ? `${def.produces.res === 'field' ? 'Crystal' : RES_INFO[def.produces.res].name} /min` : BUILDING_STAT_LABEL[k];
+    const customLevel = (L: number) => {
+        const have = rules.findIndex(r => r.from === L && r.to === L);
+        if (have >= 0) { document.getElementById(`brule-${have}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+        setRules([...rules, { from: L, to: L, stats: {} }]);
+    };
+    return (
+        <div className="upgrades">
+            <div className="h3">Stats per level</div>
+            <div className="dev-grid">
+                <Num label="Health (level 1)" value={def.health} onChange={v => set({ health: v })} />
+            </div>
+            <div className="tiny muted">Level 1 comes from Health above and the Production, Storage and Army sections. Without a rule a stat stays
+                at its level-1 value (supply adds its "+ per level"). Make it grow with a formula, e.g. <code>start * 1.3 ^ (L - 1)</code> for +30% a
+                level, for one level or a range of levels; a lower rule wins. Highlighted = set by a rule.</div>
+            <table className="cost-grid tiny">
+                <thead><tr><th>Lv</th>{cols.map(k => <th key={k}>{label(k)}</th>)}<th /></tr></thead>
+                <tbody>
+                    {table.map((row, i) => (
+                        <tr key={i}>
+                            <td><b>{i + 1}</b></td>
+                            {cols.map(k => (
+                                <td key={k} className={row.rule[k] !== undefined ? 'by-rule' : ''}
+                                    title={row.rule[k] !== undefined ? `Set by rule ${row.rule[k]! + 1}` : ''}>{row.stats[k]}</td>
+                            ))}
+                            <td><button className="btn mini" title={`Change stats at level ${i + 1}`} onClick={() => customLevel(i + 1)}>✎</button></td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+            {rules.map((r, i) => (
+                <div key={i} id={`brule-${i}`} className="rule-card">
+                    <div className="dev-row">
+                        <b>{i + 1}. {r.from === r.to ? `Level ${r.from}` : 'Levels'}</b>
+                        <label className="mini-num">from<input type="number" min={1} max={max} value={r.from}
+                            onChange={e => { const v = Math.max(1, Number(e.target.value)); upd(i, { from: v, to: Math.max(v, r.to) }); }} /></label>
+                        <label className="mini-num">to<input type="number" min={1} max={max} value={r.to}
+                            onChange={e => upd(i, { to: Math.max(r.from, Number(e.target.value)) })} /></label>
+                        <span className="rule-btns">
+                            <button className="btn mini" title="Earlier (a later rule wins)" onClick={() => moveRule(i, -1)}>▲</button>
+                            <button className="btn mini" title="Later (a later rule wins)" onClick={() => moveRule(i, 1)}>▼</button>
+                            <button className="btn mini ghost" title="Delete this rule" onClick={() => setRules(rules.filter((_, j) => j !== i))}>✕</button>
+                        </span>
+                    </div>
+                    <div className="rule-costs">
+                        {editable.map(k => {
+                            const text = r.stats[k] ?? '';
+                            const err = formulaError(text, STAT_RULE_VARS);
+                            return (
+                                <label key={k} className="dev-field">
+                                    <span>{label(k)}</span>
+                                    <input className={err ? 'bad-input' : ''} placeholder="unchanged" value={text} title={err ?? ''}
+                                        onChange={e => {
+                                            const st = { ...r.stats, [k]: e.target.value };
+                                            if (!e.target.value) delete st[k];
+                                            upd(i, { stats: st });
+                                        }} />
+                                    {err && <span className="bad tiny">{err}</span>}
+                                </label>
+                            );
+                        })}
+                    </div>
+                    {r.from > max && <div className="warn tiny">Starts above the max level ({max}), so it does nothing.</div>}
+                </div>
+            ))}
+            <div className="dev-row">
+                <button className="btn" onClick={() => setRules([...rules, { from: Math.min(2, max), to: max, stats: {} }])}>+ Stat formula for a level range</button>
+                <button className="btn" onClick={() => customLevel(Math.min(max, (rules[rules.length - 1]?.to ?? 1) + 1))}>+ Stats for one level</button>
+                <button className="btn ghost" onClick={() => setHelp(!help)}>{help ? 'Hide' : 'Formula'} help</button>
+            </div>
+            {help && <div className="formula-help tiny">
+                <div>Type a number or a formula for each stat. Empty = leave it as it is.</div>
+                <div>Names: <b>L</b> level · <b>base</b> the stat before this rule · <b>prev</b> the level before · <b>start</b> its level-1 value · <b>n</b> levels since “from” · <b>from</b>, <b>to</b>.</div>
+                <table><tbody>{BUILDING_RULE_HELP.map(([f, d]) => <tr key={f}><td><code>{f}</code></td><td className="muted">{d}</td></tr>)}</tbody></table>
+            </div>}
+        </div>
+    );
+}
+
+
+// ---------------------------------------------------------------- upgrade costs: custom levels + formulas for level ranges
+const RULE_HELP: [string, string][] = [
+    ['500', 'exactly 500'],
+    ['+100 / -100', 'add or take away 100'],
+    ['+10% / -25%', 'percent more or less'],
+    ['*1.5', '1.5 times as much'],
+    ['L * 300', 'L is the level'],
+    ['prev + 150', 'the level before, plus 150'],
+    ['base * 1.1 ^ n', 'grows 10% per level in the range (n = 0, 1, 2…)'],
+    ['round(L ^ 2 * 40, 50)', 'rounded to 50'],
+    ['if(L >= 10, base * 2, base)', 'doubles from level 10'],
+    ['0', 'remove this resource'],
+];
+
+/**
+ * Cost table + custom levels + formulas for level ranges. Buildings: `first` = 1 (level 1 = building it).
+ * Units: `first` = 2 (they start at level 1; the table lists what each upgrade costs). `extra`: more columns per level.
+ */
+function UpgradeEditor({ cost, growth, rules: rulesIn, max: maxIn, first, setRules: setRulesOut, extra = [] }: {
+    cost: Cost; growth: number; rules?: UpgradeRule[]; max: number; first: number;
+    setRules: (r: UpgradeRule[] | undefined) => void;
+    extra?: { title: string; value: (L: number) => React.ReactNode }[];
+}) {
+    const rules = rulesIn ?? [];
+    const max = Math.max(first, maxIn);
+    const table = costTable({ cost, costGrowth: growth, upgradeRules: rulesIn }, max, first);
+    const [showAll, setShowAll] = useState(false);
+    const [help, setHelp] = useState(false);
+    const setRules = (r: UpgradeRule[]) => setRulesOut(r.length ? r : undefined);
+    const upd = (i: number, patch: Partial<UpgradeRule>) => setRules(rules.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+    const moveRule = (i: number, d: -1 | 1) => {
+        const j = i + d; if (j < 0 || j >= rules.length) return;
+        const next = [...rules]; [next[i], next[j]] = [next[j], next[i]]; setRules(next);
+    };
+    const customLevel = (L: number) => {
+        const have = rules.findIndex(r => r.from === L && r.to === L);
+        if (have >= 0) { document.getElementById(`rule-${have}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+        const c = table[L - first]?.cost ?? {};
+        setRules([...rules, { from: L, to: L, costs: Object.fromEntries(RES_KEYS.filter(r => c[r]).map(r => [r, String(c[r])])) }]);
+    };
+    const shown = showAll || max <= 15 ? table : table.slice(0, 15);
+    return (
+        <div className="upgrades">
+            <div className="tiny muted">Start from cost × growth above, then fine-tune with custom levels and formulas. Rules go top to bottom; a lower one wins.</div>
+            <table className="cost-grid tiny">
+                <thead><tr><th>Lv</th>{RES_KEYS.map(r => <th key={r} style={{ color: RES_INFO[r].color }}>{RES_INFO[r].name}</th>)}
+                    {extra.map(x => <th key={x.title}>{x.title}</th>)}<th /></tr></thead>
+                <tbody>
+                    {shown.map((row, i) => {
+                        const L = i + first;
+                        return (
+                            <tr key={i}>
+                                <td><b>{L}</b>{L === 1 && <span className="muted"> build</span>}</td>
+                                {RES_KEYS.map(r => (
+                                    <td key={r} className={row.rule[r] !== undefined ? 'by-rule' : ''}
+                                        title={row.rule[r] !== undefined ? `Set by rule ${row.rule[r]! + 1}` : 'From cost × growth'}>{row.cost[r] ?? '–'}</td>
+                                ))}
+                                {extra.map(x => <td key={x.title} className="muted">{x.value(L)}</td>)}
+                                <td><button className="btn mini" title={`Set level ${L}'s cost by hand`} onClick={() => customLevel(L)}>✎</button></td>
+                            </tr>
+                        );
+                    })}
+                </tbody>
+            </table>
+            {table.length > 15 && <button className="btn ghost" onClick={() => setShowAll(!showAll)}>{showAll ? 'Show fewer levels' : `Show all ${max} levels`}</button>}
+
+            {rules.map((r, i) => {
+                const single = r.from === r.to;
+                return (
+                    <div key={i} id={`rule-${i}`} className="rule-card">
+                        <div className="dev-row">
+                            <b>{i + 1}. {single ? 'Custom level' : 'Formula for levels'}</b>
+                            <label className="mini-num">from<input type="number" min={first} max={max} value={r.from}
+                                onChange={e => { const v = Math.max(first, Number(e.target.value)); upd(i, { from: v, to: Math.max(v, r.to) }); }} /></label>
+                            <label className="mini-num">to<input type="number" min={first} max={max} value={r.to}
+                                onChange={e => upd(i, { to: Math.max(r.from, Number(e.target.value)) })} /></label>
+                            <span className="rule-btns">
+                                <button className="btn mini" title="Earlier (a later rule wins)" onClick={() => moveRule(i, -1)}>▲</button>
+                                <button className="btn mini" title="Later (a later rule wins)" onClick={() => moveRule(i, 1)}>▼</button>
+                                <button className="btn mini ghost" title="Delete this rule" onClick={() => setRules(rules.filter((_, j) => j !== i))}>✕</button>
+                            </span>
+                        </div>
+                        <div className="rule-costs">
+                            {RES_KEYS.map(res => {
+                                const text = r.costs[res] ?? '';
+                                const err = formulaError(text, RULE_VARS);
+                                return (
+                                    <label key={res} className="dev-field">
+                                        <span style={{ color: RES_INFO[res].color }}>{RES_INFO[res].name}</span>
+                                        <input className={err ? 'bad-input' : ''} placeholder="unchanged" value={text} title={err ?? ''}
+                                            onChange={e => {
+                                                const costs = { ...r.costs, [res]: e.target.value };
+                                                if (!e.target.value) delete costs[res];
+                                                upd(i, { costs });
+                                            }} />
+                                        {err && <span className="bad tiny">{err}</span>}
+                                    </label>
+                                );
+                            })}
+                        </div>
+                        {r.from > max && <div className="warn tiny">Starts above the max level ({max}), so it does nothing.</div>}
+                    </div>
+                );
+            })}
+            <div className="dev-row">
+                <button className="btn" onClick={() => setRules([...rules, { from: Math.min(first + 1, max), to: max, costs: {} }])}>+ Formula for a level range</button>
+                <button className="btn" onClick={() => customLevel(Math.min(max, (rules[rules.length - 1]?.to ?? first - 1) + 1))}>+ Custom level</button>
+                <button className="btn ghost" onClick={() => setHelp(!help)}>{help ? 'Hide' : 'Formula'} help</button>
+            </div>
+            {help && <div className="formula-help tiny">
+                <div>Type a number or a formula for each resource. Empty = leave it as it is.</div>
+                <div>Names: <b>L</b> level · <b>base</b> the cost before this rule · <b>prev</b> the level before · <b>n</b> levels since “from” (0, 1, 2…) · <b>from</b>, <b>to</b>.</div>
+                <div>Maths: + − * / ^ ( ) · min max round floor ceil abs sqrt log if(test, yes, no) clamp(x, low, high).</div>
+                <table><tbody>{RULE_HELP.map(([f, d]) => <tr key={f}><td><code>{f}</code></td><td className="muted">{d}</td></tr>)}</tbody></table>
+            </div>}
         </div>
     );
 }
@@ -2074,7 +2462,7 @@ function ResourcesTab({ onChange }: { onChange: () => void }) {
 }
 
 // ---------------------------------------------------------------- bases
-type Tool = { t: 'building'; kind: CampBuildingKind } | { t: 'field'; kind: FieldType } | { t: 'unit'; kind: string } | { t: 'erase' };
+type Tool = { t: 'building'; kind: CampBuildingKind } | { t: 'field'; kind: FieldType } | { t: 'unit'; kind: string } | { t: 'erase' } | { t: 'fog' } | { t: 'unfog' };
 
 let manifestArt: Record<string, string> | null = null;
 function useArtImages() {
@@ -2100,8 +2488,10 @@ function BasesTab({ onChange }: { onChange: () => void }) {
     const [sel, setSel] = useState(list[0]?.id ?? '');
     const [tool, setTool] = useState<Tool>({ t: 'building', kind: 'command' });
     const art = useArtImages();
-    const enemies = Object.keys(rawUnits()).filter(id => unitStats(id).side === 'enemy');
+    const enemies = enemyUnits();
+    const enemyDefs = defenceIds('enemy');
     const base = list.find(b => b.id === sel);
+    const cols = campCols(base);
 
     const commit = (next: BaseTemplate[]) => { setBaseTemplates(next); store.notify(); onChange(); };
     const update = (patch: Partial<BaseTemplate>) => commit(list.map(b => (b.id === sel ? { ...b, ...patch } : b)));
@@ -2120,8 +2510,39 @@ function BasesTab({ onChange }: { onChange: () => void }) {
         setSel(next[0]?.id ?? '');
     };
 
+    /** Fog map as wide as the base (missing columns follow the default: base half foggy). */
+    const fogMap = () => {
+        const def = defaultFog(cols);
+        return Array.from({ length: TOTAL_ROWS }, (_, r) => {
+            const have = base?.fog?.length ? base.fog[r] ?? '' : def[r];
+            return Array.from({ length: cols }, (_, c) => have[c] ?? (base?.fog?.length ? '.' : def[r][c])).join('');
+        });
+    };
+    const setFog = (fn: (col: number, row: number) => boolean, width = cols) => {
+        const next = Array.from({ length: TOTAL_ROWS }, (_, r) => Array.from({ length: width }, (_, c) => (r < TOTAL_ROWS - 1 && fn(c, r) ? '#' : '.')).join(''));
+        update({ fog: next.some(r => r.includes('#')) ? next : [] });
+    };
+    const setCols = (n: number) => {
+        if (!base) return;
+        const c = Math.max(MIN_COLS, Math.min(MAX_COLS, Math.round(n)));
+        const out = (o: { col: number }) => o.col >= c;
+        const lost = base.buildings.filter(out).length + base.fields.filter(out).length + base.squads.filter(out).length;
+        if (lost && !confirm(`${lost} thing(s) are in the columns you're removing. Delete them?`)) return;
+        const keep = <T extends { col: number }>(a: T[]) => a.filter(o => o.col < c);
+        // new columns get the same fog as the rightmost column had (base half foggy by default)
+        let fog = base.fog;
+        if (fog?.length) { const m = fogMap(); fog = m.map((row, r) => Array.from({ length: c }, (_, k) => row[k] ?? (r < TOTAL_ROWS - 1 ? row[row.length - 1] ?? '.' : '.')).join('')); }
+        update({ cols: c === FIELD_W ? undefined : c, buildings: keep(base.buildings), fields: keep(base.fields), squads: keep(base.squads), fog });
+    };
     const paint = (col: number, row: number, erase = false) => {
         if (!base) return;
+        if (tool.t === 'fog' || tool.t === 'unfog') {
+            if (row >= TOTAL_ROWS - 1 || (row < BASE_ROWS && !BASE_FOG)) return;
+            const m = fogMap(), want = erase ? tool.t !== 'fog' : tool.t === 'fog';
+            if ((m[row][col] === '#') === want) return;
+            setFog((c, r) => (c === col && r === row ? want : m[r]?.[c] === '#'));
+            return;
+        }
         const at = <T extends { col: number; row: number }>(a: T[]) => a.filter(o => !(o.col === col && o.row === row));
         const inBase = row < BASE_ROWS;
         if (erase || tool.t === 'erase') { update({ buildings: at(base.buildings), fields: at(base.fields), squads: at(base.squads) }); return; }
@@ -2158,6 +2579,9 @@ function BasesTab({ onChange }: { onChange: () => void }) {
                         <Num label="To level" value={base.maxLevel} min={1} onChange={v => update({ maxLevel: Math.max(v, base.minLevel) })} />
                         <button className="btn" onClick={() => add(base)}>Duplicate</button>
                         <button className="btn danger" onClick={remove}>Delete</button>
+                        <Num label="Columns (lanes)" value={cols} min={MIN_COLS}
+                            hint={`${MIN_COLS}–${MAX_COLS}. Each column is a lane. Wider than ${FIELD_W}: the player picks which ${FIELD_W} columns to attack and the battle scrolls sideways.`}
+                            onChange={setCols} />
                         <button className="btn primary" title="Attack this base now with your army (free, nothing is kept)"
                             disabled={!base.buildings.length && !base.squads.length}
                             onClick={() => store.testBase(base.id, base.minLevel)}>Test attack</button>
@@ -2173,21 +2597,37 @@ function BasesTab({ onChange }: { onChange: () => void }) {
                             <div className="h3">Defenders</div>
                             {enemies.map(k => toolBtn({ t: 'unit', kind: k }, unitStats(k).name, <UnitIcon kind={k} />))}
                             {!enemies.length && <div className="tiny muted">Add an enemy unit on the Units tab first.</div>}
+                            <div className="h3">Defence buildings</div>
+                            {enemyDefs.map(k => toolBtn({ t: 'unit', kind: k }, unitStats(k).name, unitStats(k).portrait || unitStats(k).sprite ? <UnitIcon kind={k} /> : <span>▣</span>))}
+                            {!enemyDefs.length && <div className="tiny muted">Add an enemy defence on the Defences tab first.</div>}
+                            <div className="h3">Fog of war</div>
+                            {toolBtn({ t: 'fog' }, 'Paint fog', <span>☁</span>)}
+                            {toolBtn({ t: 'unfog' }, 'Clear fog', <span>☀</span>)}
+                            <div className="dev-stack fog-presets">
+                                <button className="btn mini" onClick={() => update({ fog: undefined })}>Hide the battlefield</button>
+                                {BASE_FOG && <button className="btn mini" onClick={() => setFog(() => true)}>Hide everything</button>}
+                                <button className="btn mini" onClick={() => setFog(() => false)}>No fog</button>
+                            </div>
                             <div className="h3">Other</div>
                             {toolBtn({ t: 'erase' }, 'Eraser', <span>✕</span>)}
                             <div className="tiny muted" style={{ marginTop: 8 }}>
-                                Click a square to place. Right-click erases. Buildings and fields go in the base (top); defenders go on the battlefield (bottom).
+                                Click a square to place. Right-click erases. Buildings and fields go in the base (top); defenders and defence
+                                buildings go on the battlefield (bottom), their defence grid. Fog only covers the battlefield: foggy squares are
+                                blacked out and enemies in them show as red targets until the player's troops get close or shoot at them.
+                                Destroying every Command Center wins the battle.
                             </div>
                         </div>
                         <div className="base-grid" onContextMenu={e => e.preventDefault()}>
+                            {cols > FIELD_W && <div className="base-grid-cols tiny muted">{Array.from({ length: cols }, (_, c) => <span key={c}>{c + 1}</span>)}</div>}
                             {Array.from({ length: TOTAL_ROWS }, (_, row) => (
                                 <div key={row} className={`base-grid-row ${row === BASE_ROWS ? 'divider' : ''} ${row < BASE_ROWS ? 'in-base' : row === TOTAL_ROWS - 1 ? 'entry' : 'in-field'}`}>
-                                    {Array.from({ length: FIELD_W }, (_, col) => {
+                                    {Array.from({ length: cols }, (_, col) => {
                                         const b = base.buildings.find(o => o.col === col && o.row === row);
                                         const f = base.fields.find(o => o.col === col && o.row === row);
                                         const q = base.squads.find(o => o.col === col && o.row === row);
                                         return (
-                                            <div key={col} className="cell" title={row === TOTAL_ROWS - 1 ? 'Your troops enter here' : `${col},${row}`}
+                                            <div key={col} className={`cell ${fogAt(base.fog, col, row) ? 'fogged' : ''}`}
+                                                title={row === TOTAL_ROWS - 1 ? 'Your troops enter here' : `${col},${row}${fogAt(base.fog, col, row) ? ' · fog' : ''}`}
                                                 onMouseDown={e => paint(col, row, e.button === 2)}
                                                 onMouseEnter={e => { if (e.buttons === 1) paint(col, row); else if (e.buttons === 2) paint(col, row, true); }}>
                                                 {f && <span className="cell-field"><FieldPic type={f.type} size={44} /></span>}
@@ -2203,7 +2643,10 @@ function BasesTab({ onChange }: { onChange: () => void }) {
                             <div className="h3">This base</div>
                             <div>{base.buildings.length} buildings</div>
                             <div>{base.fields.length} crystal fields</div>
-                            <div>{base.squads.length} defender squads</div>
+                            <div>{base.squads.filter(q => !isDefence(q.kind)).length} defender squads</div>
+                            <div>{base.squads.filter(q => isDefence(q.kind)).length} defence buildings</div>
+                            <div>{cols} lanes wide</div>
+                            <div>{Array.from({ length: TOTAL_ROWS * cols }).filter((_, i) => fogAt(base.fog, i % cols, Math.floor(i / cols))).length} foggy squares</div>
                             {!base.buildings.length && <div className="warn small">Add at least one building.</div>}
                             <div className="tiny muted" style={{ marginTop: 8 }}>
                                 Building health, defenders' strength and loot grow with the camp's level, the same as random bases.
@@ -2212,6 +2655,254 @@ function BasesTab({ onChange }: { onChange: () => void }) {
                     </div>
                 </div>
             ) : <div className="dev-main panel muted">No hand-made bases yet. Press “New base”.</div>}
+        </div>
+    );
+}
+
+// ---------------------------------------------------------------- unit levels: cost per level + building requirements
+function UnitUpgradesEditor({ full, set }: { full: UnitStats; set: (p: Partial<UnitStats>) => void }) {
+    const reqs = full.upgradeReqs;
+    const setReqs = (r: UnitUpgradeReq[]) => set({ upgradeReqs: r });
+    const upd = (i: number, patch: Partial<UnitUpgradeReq>) => setReqs(reqs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+    const max = Math.max(1, full.maxLevel);
+    const buildings = Object.keys(BUILDINGS);
+    const needs = (L: number) => unitLevelReqs(full, L).map(r => `${BUILDINGS[r.building]?.name ?? r.building} ${r.level}`).join(', ') || '–';
+    return (
+        <div className="unit-upgrades">
+            <div className="h3">Upgrades</div>
+            <div className="tiny muted">The player upgrades a unit on the Army (or Defence) screen. Each level makes every squad of it stronger.
+                Level 1 is free; the table lists what each upgrade costs.</div>
+            <div className="dev-grid">
+                <Num label="Max level" value={full.maxLevel} min={1} onChange={v => set({ maxLevel: Math.max(1, Math.round(v)) })} />
+                <Num label="Strength × per level" value={full.levelBoost} step={0.01} hint="Health and damage are multiplied by this for each level (1.15 = +15%)"
+                    onChange={v => set({ levelBoost: Math.max(0, v) })} />
+                {RES_KEYS.map(r => (
+                    <Num key={r} label={`Level 2: ${RES_INFO[r].name}`} value={full.upgradeCost[r] ?? 0}
+                        onChange={v => { const upgradeCost = { ...full.upgradeCost, [r]: v }; if (!v) delete upgradeCost[r]; set({ upgradeCost }); }} />
+                ))}
+                <Num label="Cost × per level" value={full.upgradeGrowth} step={0.05} hint="Each upgrade costs this many times the one before"
+                    onChange={v => set({ upgradeGrowth: v })} />
+            </div>
+            {max >= 2 ? <UpgradeEditor cost={full.upgradeCost} growth={full.upgradeGrowth} rules={full.upgradeRules} max={max} first={2}
+                setRules={r => set({ upgradeRules: r })}
+                extra={[{ title: 'Needs', value: needs }]} /> : <div className="tiny muted">Max level 1: this unit can't be upgraded.</div>}
+            <StatLevelsEditor full={full} set={set} />
+
+            <div className="h3">Buildings needed to upgrade</div>
+            <div className="tiny muted">Each row: to upgrade to a level in the range, that building must be at least that level. Add as many rows as you
+                like (several buildings, or different levels for different ranges). The level can be a number or a formula: <b>L</b> = the unit level being
+                bought, <b>n</b> = levels since “from”, e.g. <code>L</code>, <code>L + 2</code>, <code>ceil(L / 2)</code>.</div>
+            {reqs.map((r, i) => {
+                const err = formulaError(String(r.level), REQ_VARS);
+                return (
+                    <div key={i} className="rule-card req-row">
+                        <select value={r.building} onChange={e => upd(i, { building: e.target.value })}>
+                            {buildings.map(k => <option key={k} value={k}>{BUILDINGS[k].name}</option>)}
+                            {r.building && !BUILDINGS[r.building] && <option value={r.building}>{r.building} (missing)</option>}
+                        </select>
+                        <label className="mini-num">at level<input className={err ? 'bad-input' : ''} style={{ width: 90 }} value={r.level} title={err ?? ''}
+                            onChange={e => upd(i, { level: e.target.value })} /></label>
+                        <span className="tiny muted">for unit levels</span>
+                        <label className="mini-num">from<input type="number" min={2} max={max} value={r.from}
+                            onChange={e => { const v = Math.max(2, Number(e.target.value)); upd(i, { from: v, to: Math.max(v, r.to) }); }} /></label>
+                        <label className="mini-num">to<input type="number" min={2} max={max} value={r.to}
+                            onChange={e => upd(i, { to: Math.max(r.from, Number(e.target.value)) })} /></label>
+                        <button className="btn mini ghost" title="Delete this requirement" onClick={() => setReqs(reqs.filter((_, j) => j !== i))}>✕</button>
+                        {err && <span className="bad tiny">{err}</span>}
+                    </div>
+                );
+            })}
+            <div className="dev-row">
+                <button className="btn" disabled={!buildings.length || max < 2} onClick={() => setReqs([...reqs, {
+                    building: full.building && BUILDINGS[full.building] ? full.building : buildings[0], level: 'L', from: 2, to: max,
+                }])}>+ Building requirement</button>
+                {!reqs.length && <span className="tiny muted">None: it can be upgraded whenever the player can pay.</span>}
+            </div>
+        </div>
+    );
+}
+
+// ---------------------------------------------------------------- unit stats per level (range, armor… by level)
+const LEVEL_STAT_LABEL: Record<LevelStat, string> = {
+    health: 'HP', damage: 'DMG', range: 'Range', armor: 'Armor', fireRate: 'Shots/s', ammo: 'Ammo', moveSpeed: 'Speed', sight: 'Sight', shotReveal: 'Shot reveal',
+};
+const STAT_RULE_HELP: [string, string][] = [
+    ['3', 'exactly 3'],
+    ['+0.5 / -1', 'add or take away'],
+    ['+10%', 'percent more'],
+    ['start + 0.25 * (L - 1)', 'grows 0.25 per level from its level-1 value'],
+    ['prev + 0.5', 'the level before, plus 0.5'],
+    ['if(L >= 5, 3, base)', '3 from level 5'],
+];
+function StatLevelsEditor({ full, set }: { full: UnitStats; set: (p: Partial<UnitStats>) => void }) {
+    const rules = full.statRules ?? [];
+    const max = Math.max(1, full.maxLevel);
+    const table = unitStatTable(full, max);
+    const [help, setHelp] = useState(false);
+    const setRules = (r: StatRule[]) => set({ statRules: r.length ? r : undefined });
+    const upd = (i: number, patch: Partial<StatRule>) => setRules(rules.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+    const moveRule = (i: number, d: -1 | 1) => {
+        const j = i + d; if (j < 0 || j >= rules.length) return;
+        const next = [...rules]; [next[i], next[j]] = [next[j], next[i]]; setRules(next);
+    };
+    const stats = LEVEL_STATS.filter(k => !(full.category === 'defence' && k === 'moveSpeed'));
+    const customLevel = (L: number) => {
+        const have = rules.findIndex(r => r.from === L && r.to === L);
+        if (have >= 0) { document.getElementById(`srule-${have}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+        setRules([...rules, { from: L, to: L, stats: {} }]);
+    };
+    return (
+        <div className="upgrades">
+            <div className="h3">Stats per level</div>
+            <div className="tiny muted">Health and damage grow by “Strength × per level”. Change any stat (range, armor, ammo…) for a level or a range
+                of levels with the rules below; a lower rule wins. Highlighted = set by a rule.</div>
+            <table className="cost-grid tiny">
+                <thead><tr><th>Lv</th>{stats.map(k => <th key={k}>{LEVEL_STAT_LABEL[k]}</th>)}<th>Reach</th><th /></tr></thead>
+                <tbody>
+                    {table.map((row, i) => (
+                        <tr key={i}>
+                            <td><b>{i + 1}</b></td>
+                            {stats.map(k => (
+                                <td key={k} className={row.rule[k] !== undefined ? 'by-rule' : ''}
+                                    title={row.rule[k] !== undefined ? `Set by rule ${row.rule[k]! + 1}` : ''}>{row.stats[k]}</td>
+                            ))}
+                            <td className="muted" title="Columns to each side it can shoot into">±{reachCols(row.stats.range)}</td>
+                            <td><button className="btn mini" title={`Change stats at level ${i + 1}`} onClick={() => customLevel(i + 1)}>✎</button></td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+            {rules.map((r, i) => (
+                <div key={i} id={`srule-${i}`} className="rule-card">
+                    <div className="dev-row">
+                        <b>{i + 1}. {r.from === r.to ? `Level ${r.from}` : 'Levels'}</b>
+                        <label className="mini-num">from<input type="number" min={1} max={max} value={r.from}
+                            onChange={e => { const v = Math.max(1, Number(e.target.value)); upd(i, { from: v, to: Math.max(v, r.to) }); }} /></label>
+                        <label className="mini-num">to<input type="number" min={1} max={max} value={r.to}
+                            onChange={e => upd(i, { to: Math.max(r.from, Number(e.target.value)) })} /></label>
+                        <span className="rule-btns">
+                            <button className="btn mini" title="Earlier (a later rule wins)" onClick={() => moveRule(i, -1)}>▲</button>
+                            <button className="btn mini" title="Later (a later rule wins)" onClick={() => moveRule(i, 1)}>▼</button>
+                            <button className="btn mini ghost" title="Delete this rule" onClick={() => setRules(rules.filter((_, j) => j !== i))}>✕</button>
+                        </span>
+                    </div>
+                    <div className="rule-costs">
+                        {stats.map(k => {
+                            const text = r.stats[k] ?? '';
+                            const err = formulaError(text, STAT_RULE_VARS);
+                            return (
+                                <label key={k} className="dev-field">
+                                    <span>{STAT_LABEL[k] ?? LEVEL_STAT_LABEL[k]}</span>
+                                    <input className={err ? 'bad-input' : ''} placeholder="unchanged" value={text} title={err ?? ''}
+                                        onChange={e => {
+                                            const st = { ...r.stats, [k]: e.target.value };
+                                            if (!e.target.value) delete st[k];
+                                            upd(i, { stats: st });
+                                        }} />
+                                    {err && <span className="bad tiny">{err}</span>}
+                                </label>
+                            );
+                        })}
+                    </div>
+                    {r.from > max && <div className="warn tiny">Starts above the max level ({max}), so it does nothing.</div>}
+                </div>
+            ))}
+            <div className="dev-row">
+                <button className="btn" onClick={() => setRules([...rules, { from: Math.min(2, max), to: max, stats: {} }])}>+ Stat formula for a level range</button>
+                <button className="btn" onClick={() => customLevel(Math.min(max, (rules[rules.length - 1]?.to ?? 1) + 1))}>+ Stats for one level</button>
+                <button className="btn ghost" onClick={() => setHelp(!help)}>{help ? 'Hide' : 'Formula'} help</button>
+            </div>
+            {help && <div className="formula-help tiny">
+                <div>Type a number or a formula for each stat. Empty = leave it as it is.</div>
+                <div>Names: <b>L</b> level · <b>base</b> the stat before this rule · <b>prev</b> the level before · <b>start</b> its level-1 value · <b>n</b> levels since “from” · <b>from</b>, <b>to</b>.</div>
+                <div>Range 2.5 shoots 2 columns to each side; 3 shoots 3. Armor tops out at 90.</div>
+                <table><tbody>{STAT_RULE_HELP.map(([f, d]) => <tr key={f}><td><code>{f}</code></td><td className="muted">{d}</td></tr>)}</tbody></table>
+            </div>}
+        </div>
+    );
+}
+
+// ---------------------------------------------------------------- combat (damage formula, strong / weak)
+const DAMAGE_NAMES = DAMAGE_VARS.map(([k]) => k);
+const DAMAGE_EXAMPLES: [string, string][] = [
+    ['D * W * (H / 100) * max(0.2, 1 + 0.1 * (X - Y)) * S', 'the default: +10% per level above the target, −10% per level below (never under 20%)'],
+    ['1 * W * (H / 100) * (0.1 * (X - Y)) * S', 'exactly as on the sheet: no damage at equal levels, and none when lower'],
+    ['D * (H / 100) * S', 'no levels or weight: damage stat, health and strong / weak only'],
+    ['D * S * if(X > Y, 1.25, 1)', '+25% when the shooter has the higher level'],
+];
+function CombatTab({ onChange }: { onChange: () => void }) {
+    const c = combat();
+    const set = (patch: Partial<CombatSettings>) => {
+        const next: Partial<CombatSettings> = { ...rawCombat(), ...patch };
+        for (const k of Object.keys(patch) as (keyof CombatSettings)[]) if (patch[k] === DEFAULT_COMBAT[k]) delete next[k];
+        setCombat(next);
+        onChange();
+    };
+    const err = formulaError(c.damageFormula, DAMAGE_NAMES);
+    // try it out
+    const shooters = unitIds().filter(id => unitStats(id).damage > 0);
+    const [att, setAtt] = useState(shooters.find(id => unitStats(id).side === 'player') ?? shooters[0] ?? '');
+    const [tgt, setTgt] = useState(unitIds().find(id => unitStats(id).side === 'enemy') ?? unitIds()[0] ?? '');
+    const [H, setH] = useState(100), [X, setX] = useState(1), [Y, setY] = useState(1);
+    const a = att ? unitStats(att) : null, t = tgt ? unitStats(tgt) : null;
+    const S = a && t ? matchup(a, tgt, t.tags) : 1;
+    const W = Math.max(1, a?.supply || 1);
+    let f = null; try { f = compile(c.damageFormula); } catch { /* the error is shown above */ }
+    const dmg = a ? shotDamage({ D: a.damage, H, X, Y, S, W }, f) : 0;
+    const afterArmor = dmg * (1 - Math.min(90, t?.armor ?? 0) / 100);
+    const round = (n: number) => Math.round(n * 100) / 100;
+    return (
+        <div className="dev-body">
+            <div className="dev-main panel combat-tab">
+                <div className="h3">Damage formula</div>
+                <div className="tiny muted">Every shot in battle deals this much damage; the target's armor then blocks its share.
+                    Results below 0 count as 0.</div>
+                <label className="dev-field combat-formula">
+                    <span>Damage per shot</span>
+                    <input className={err ? 'bad-input' : ''} value={c.damageFormula} spellCheck={false}
+                        onChange={e => set({ damageFormula: e.target.value })} />
+                    {err && <span className="bad tiny">{err}</span>}
+                </label>
+                <div className="dev-row">
+                    <button className="btn mini" onClick={() => set({ damageFormula: DEFAULT_COMBAT.damageFormula })}>Reset to default</button>
+                </div>
+                <table className="formula-vars tiny"><tbody>
+                    {DAMAGE_VARS.map(([k, d]) => <tr key={k}><td><b>{k}</b></td><td className="muted">{d}</td></tr>)}
+                </tbody></table>
+                <div className="tiny muted">Also: + − * / ^, ( ), min, max, round, floor, ceil, abs, sqrt, pow, clamp(x, lo, hi), if(test, yes, no).
+                    Click an example to use it:</div>
+                <table className="formula-vars tiny"><tbody>
+                    {DAMAGE_EXAMPLES.map(([ex, d]) => (
+                        <tr key={ex}><td><code className="click" title="Use this" onClick={() => set({ damageFormula: ex })}>{ex}</code></td><td className="muted">{d}</td></tr>
+                    ))}
+                </tbody></table>
+
+                <div className="h3">Strong / weak against</div>
+                <div className="tiny muted">S in the formula. Pick who each unit is strong or weak against in its editor (Units &amp; sprites or
+                    Defences tab → "How it meets other units"): whole kinds (infantry, vehicle…) or single units. Everything else is 1.</div>
+                <div className="dev-grid">
+                    <Num label="Strong against (S)" value={c.strong} step={0.05} onChange={v => set({ strong: v })} />
+                    <Num label="Weak against (S)" value={c.weak} step={0.05} onChange={v => set({ weak: v })} />
+                </div>
+
+                <div className="h3">Try it</div>
+                <div className="dev-grid">
+                    <label className="dev-field"><span>Shooter (D, W)</span>
+                        <select value={att} onChange={e => setAtt(e.target.value)}>{shooters.map(id => <option key={id} value={id}>{unitStats(id).name}</option>)}</select></label>
+                    <label className="dev-field"><span>Target</span>
+                        <select value={tgt} onChange={e => setTgt(e.target.value)}>{unitIds().map(id => <option key={id} value={id}>{unitStats(id).name}</option>)}</select></label>
+                    <Num label="Shooter health H (1–100)" value={H} min={1} onChange={v => setH(Math.max(1, Math.min(100, v)))} />
+                    <Num label="Shooter level X" value={X} min={1} onChange={v => setX(Math.max(1, Math.round(v)))} />
+                    <Num label="Target level Y" value={Y} min={1} onChange={v => setY(Math.max(1, Math.round(v)))} />
+                </div>
+                {a && t && <div className="small combat-result">
+                    D {a.damage} · W {W} · S {S} ({matchupName(S)}) → <b>{round(dmg)}</b> damage per shot,
+                    <b> {round(afterArmor)}</b> after {t.name}'s {t.armor}% armor
+                    {a.fireRate > 0 && <span className="muted"> · about {round(afterArmor * a.fireRate)} per second</span>}
+                </div>}
+                <div className="tiny muted">Uses level-1 stats. In battle, D includes the shooter's level upgrades, and enemy units also get the
+                    camp's strength bonus.</div>
+            </div>
         </div>
     );
 }

@@ -14,8 +14,8 @@
     "moveSpeed": 0.8,
     "healthEffect": {
       "damage": 0.6,
-      "moveSpeed": 0.25,
-      "armor": 0.4,
+      "moveSpeed": 0,
+      "armor": 0,
       "fireRate": 0
     },
     "cost": {
@@ -80,7 +80,17 @@
           "loop": true
         }
       }
-    }
+    },
+    "blockedBy": [
+      "infantry",
+      "vehicle",
+      "structure",
+      "building"
+    ],
+    "weakVs": [
+      "heavy"
+    ],
+    "useIn": "both"
   },
   "exampleTemplate": {
     "name": "This is an example",
@@ -244,7 +254,7 @@
     "desc": "Autonomous Axiom infantry holding the approach to their base.",
     "squadSize": 5,
     "health": 100,
-    "armor": 10,
+    "armor": 0,
     "damage": 8,
     "fireRate": 0.9,
     "range": 2.6,
@@ -252,9 +262,9 @@
     "moveSpeed": 0.6,
     "healthEffect": {
       "damage": 0.6,
-      "moveSpeed": 0.25,
-      "armor": 0.4,
-      "fireRate": 0
+      "moveSpeed": 0.6,
+      "armor": 0.6,
+      "fireRate": 0.55
     },
     "cost": {},
     "supply": 0,
@@ -309,10 +319,10 @@
     }
   },
   "newParagonUnit": {
-    "name": "New Paragon Unit",
+    "name": "Thats a Tank",
     "side": "player",
     "faction": "paragon",
-    "desc": "Card",
+    "desc": "A tank duh",
     "squadSize": 1,
     "health": 99999,
     "armor": 6,
@@ -591,6 +601,67 @@
           ]
         }
       }
+    ],
+    "blockedBy": [
+      "vehicle",
+      "structure",
+      "building"
+    ],
+    "crushes": [
+      "infantry"
     ]
+  },
+  "newParagonUnit2": {
+    "name": "New Paragon Unit",
+    "side": "player",
+    "faction": "paragon",
+    "desc": "",
+    "squadSize": 5,
+    "health": 100,
+    "armor": 0,
+    "damage": 8,
+    "fireRate": 1,
+    "range": 2.6,
+    "ammo": 60,
+    "moveSpeed": 0.8,
+    "healthEffect": {
+      "damage": 0.6,
+      "moveSpeed": 0,
+      "armor": 0,
+      "fireRate": 0
+    },
+    "cost": {
+      "azurite": 40,
+      "power": 20
+    },
+    "supply": 1,
+    "building": "barracks",
+    "reqLevel": 1,
+    "campLevel": 1,
+    "maxLevel": 10,
+    "levelBoost": 1.15,
+    "upgradeCost": {
+      "azurite": 120,
+      "power": 60
+    },
+    "upgradeGrowth": 1.5,
+    "upgradeReqs": [],
+    "useIn": "army",
+    "tags": [
+      "infantry"
+    ],
+    "blockedBy": [
+      "infantry",
+      "vehicle",
+      "structure",
+      "building"
+    ],
+    "crushes": [],
+    "crushDamage": 30,
+    "focus": [],
+    "strongVs": [],
+    "weakVs": [],
+    "sight": 1,
+    "shotReveal": 1
   }
 }
